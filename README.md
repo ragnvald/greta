@@ -123,13 +123,13 @@ Questions about GRETA are welcome. The author, Ragnvald Larsen, can be reached o
 
 GRETA is made to follow the FAIR principles for research software: findable, accessible, interoperable and
 reusable ([Barker et al. 2022](https://doi.org/10.1038/s41597-022-01710-x)). The table says what is in place, and
-what comes with the first public release. Until that release two of the four are met only in part: the software has
-no DOI yet, and the repository is not yet open.
+what comes with the first release. The repository is open. Until that release two of the four are still met only in
+part: the software has no DOI yet, and no copy of it is archived at Zenodo.
 
 | Principle | In GRETA | State |
 |---|---|---|
 | **Findable**: a persistent identifier, and metadata that describe the software | `CITATION.cff` describes GRETA: title, author, version, date, licence, keywords and a summary. Each release is to be archived at Zenodo, which gives every version a DOI of its own | Metadata: in place. DOI: with the first release |
-| **Accessible**: can be fetched by its identifier over a standard protocol, and the metadata outlive the software | The source code at GitHub, and at Zenodo the archived releases: the source code and the built apps, over https and without a login. A built app also carries its own source code and every licence text, so the right to the source does not depend on a web site | In the app: in place. Open repository and archive: with the first release |
+| **Accessible**: can be fetched by its identifier over a standard protocol, and the metadata outlive the software | The source code at GitHub, and at Zenodo the archived releases: the source code and the built apps, over https and without a login. A built app also carries its own source code and every licence text, so the right to the source does not depend on a web site | In the app and in the open repository: in place. Archive at Zenodo: with the first release |
 | **Interoperable**: exchanges data in standard formats and through documented interfaces | Reads PDF, writes PDF and Word. Keeps what it has read in an SQLite database, and settings and instructions as JSON; a set of instructions is one JSON file that can be handed to others. Reaches the language model through the Ollama, OpenAI-compatible or Anthropic interface, so the model can be exchanged. Runs without the window too (`python -m greta.cli`) | In place |
 | **Reusable**: a clear licence, provenance, and references to what it is built on | MIT for GRETA's own code (`LICENSE`); see Licence below for a built app. `requirements.txt` names what GRETA is built on, and a built app lists every part inside it with version, licence and source. The instructions to the model can be read and changed, and the tests run without a model. A report says which model and which instructions it was made with and what was read, and every finding gives the document, the page and a quote | In place |
 
