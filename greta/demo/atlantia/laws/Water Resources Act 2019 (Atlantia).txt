@@ -1,0 +1,81 @@
+= Water Resources Act, 2019
+~ Republic of Atlantia
+~ Act No. 11 of 2019
+
+# PART I — PRELIMINARY
+
+## 1. Short title
+This Act may be cited as the Water Resources Act, 2019.
+
+## 2. Interpretation
+In this Act:
+
+- "Agency" means the Atlantia Environment Agency;
+- "watercourse" means a river, stream or channel in which water flows for at least part of the year;
+- "dam" means a structure that holds back water and is more than 5 metres high or holds more than 100,000 cubic metres;
+- "discharge" means the release of water or any other liquid into a watercourse, the ground or the sea;
+- "mean annual flow" means the average flow of a watercourse over a period of at least ten years.
+
+# PART II — USE AND IMPOUNDMENT OF WATER
+
+## 3. Abstraction licence
+A person shall not abstract water from a watercourse or from the ground without an abstraction licence, except for the domestic use of a single household.
+
+## 4. Impoundment licence
+A person shall not build a dam or impound a watercourse without an impoundment licence.
+
+## 5. Environmental flow
+(1) The holder of an impoundment licence shall at all times release into the watercourse below the dam a flow of not less than 10 per cent of the mean annual flow.
+
+(2) The holder shall measure the released flow continuously and shall make the records open to the public.
+
+## 6. Passage of fish
+A dam across a watercourse used by migratory fish shall be provided with a passage that allows the fish to move both upstream and downstream.
+
+## 7. Dam safety
+(1) The owner of a dam shall have its design reviewed by an engineer who is independent of the designer before construction begins.
+
+(2) The owner of a dam shall prepare an emergency preparedness plan, including a means of warning communities downstream, and shall have it approved before the reservoir is filled.
+
+(3) The owner shall have the dam inspected by an independent engineer at intervals of not more than five years.
+
+## 8. Preparation of a reservoir
+The holder of an impoundment licence shall remove standing vegetation and buildings from the area to be flooded before filling begins, to protect the quality of the water.
+
+## 9. Sediment
+The holder of an impoundment licence shall prepare and carry out a sediment management plan covering the build-up of sediment in the reservoir and the loss of sediment downstream.
+
+# PART III — PROTECTION OF WATER
+
+## 10. Discharge permit
+(1) A person shall not discharge wastewater into a watercourse, the ground or the sea without a discharge permit.
+
+(2) A person shall not discharge into a public sewer without the written consent of the operator of the sewer.
+
+## 11. Effluent standards
+(1) Treated wastewater discharged under a permit shall contain not more than 25 milligrams per litre of biochemical oxygen demand and not more than 35 milligrams per litre of suspended solids.
+
+(2) Wastewater from laboratories, workshops or medical treatment shall be pre-treated before it enters a public sewer.
+
+## 12. Stormwater
+Stormwater from roofs, roads and parking areas that together cover more than 1 hectare shall pass through an oil separator and a retention basin before it leaves the site.
+
+## 13. Riparian buffer
+No works, storage or extraction shall take place within 30 metres of the bank of a watercourse, except works that must by their nature stand in or beside the water.
+
+## 14. Protection of drinking water
+Fuel, chemicals and waste shall not be stored within 100 metres of a well or borehole used for drinking water.
+
+## 15. Water monitoring
+The holder of a discharge permit or an impoundment licence shall sample the receiving water upstream and downstream every month and shall report the results to the Agency every year.
+
+# PART IV — ADMINISTRATION
+
+## 16. Domestic wells
+The owner of a domestic well shall register it with the local council.
+
+## 17. Powers of inspectors
+An inspector may enter any land to examine a dam, well or discharge, and a licence holder shall produce any record that the inspector asks for.
+
+## 18. Regulations
+The Minister may make regulations prescribing standards and fees under this Act.

@@ -1,0 +1,87 @@
+= Environmental Impact Assessment Regulations, 2022
+~ Republic of Atlantia
+~ Statutory Instrument No. 14 of 2022
+~ Made under the Environmental Impact Assessment Act, 2021
+
+# PART I — PRELIMINARY
+
+## 1. Citation
+These Regulations may be cited as the Environmental Impact Assessment Regulations, 2022.
+
+## 2. Application
+These Regulations apply to every project that requires a full assessment under the Act.
+
+# PART II — CONTENTS OF THE REPORT
+
+## 3. General
+The report shall contain the matters set out in this Part, be written in plain English and state the sources of its data.
+
+## 4. Non-technical summary
+The report shall open with a non-technical summary of not more than ten pages.
+
+## 5. Description of the project
+The report shall describe the location of the project with coordinates, its layout, capacity, construction method, programme and workforce, its water supply, wastewater, solid and hazardous waste, and its sources of energy.
+
+## 6. Legal framework
+The report shall list the laws that apply to the project and the licences and permits it needs, and state which of them have been obtained or applied for.
+
+## 7. Alternatives
+(1) The report shall describe the reasonable alternatives to the project as to site, design and technology, and give the reasons for the choice made.
+
+(2) The report shall describe the alternative of not carrying out the project.
+
+## 8. Baseline
+(1) The report shall describe the condition of water, air, noise, soil, plants, animals, people, land use and cultural heritage in the area likely to be affected.
+
+(2) Where the project may affect a designated nature area or a protected species, the baseline shall rest on field surveys covering the seasons in which the species is present.
+
+## 9. Assessment of effects
+(1) The report shall assess the direct and indirect effects of construction, operation and closure, and state their size, extent and duration.
+
+(2) The report shall assess the cumulative effects of the project together with other existing and planned activities in the area.
+
+(3) The report shall assess the greenhouse gas emissions of the project and the risk that a changing climate poses to it.
+
+(4) The report shall assess the effects on the health and safety of workers and neighbouring communities.
+
+## 10. Environmental and social management plan
+The report shall include a management plan stating for each measure the party responsible, the time of implementation and the estimated cost.
+
+## 11. Monitoring programme
+The report shall include a monitoring programme stating what will be measured, where, how often and against which standard.
+
+## 12. Decommissioning
+The report shall include a decommissioning and restoration plan that states the intended later use of the land.
+
+## 13. Record of consultation
+The report shall record who was consulted, when and how, the views expressed and how each of them has been answered.
+
+## 14. Declaration of independence
+The report shall include a declaration, signed by the lead assessor, that the assessors have no interest in the project other than their fee.
+
+# PART III — PUBLIC CONSULTATION
+
+## 15. Public notice
+(1) The proponent shall publish notice of the project in two newspapers circulating in the area, and shall post it at the site and at the office of the local council.
+
+(2) The notice shall allow not less than 30 days for written comments.
+
+## 16. Public meeting
+The proponent shall hold at least one public meeting in the affected community, at a time and place convenient to residents, and shall give at least 14 days' notice of it.
+
+## 17. Persons who may be overlooked
+The proponent shall take steps to hear persons who may otherwise not take part, including older persons, persons with disabilities and persons whose livelihood depends on natural resources.
+
+# PART IV — SUBMISSION AND FOLLOW-UP
+
+## 18. Submission
+The proponent shall submit three printed copies and one electronic copy of the report to the Agency.
+
+## 19. Fee
+An application for review shall be accompanied by the prescribed fee.
+
+## 20. Contents of the annual compliance report
+The annual compliance report shall set out the results of monitoring, the incidents that have occurred and any measure that has not been carried out, with the reasons.
+
+## 21. Register of approvals
+The Agency shall keep a register of every environmental approval and make it open to the public.

@@ -1,0 +1,135 @@
+= Environmental Impact Assessment Act, 2021
+~ Republic of Atlantia
+~ Act No. 7 of 2021
+~ In force from 1 January 2022
+
+# PART I — PRELIMINARY
+
+## 1. Short title and commencement
+(1) This Act may be cited as the Environmental Impact Assessment Act, 2021.
+
+(2) This Act comes into force on 1 January 2022.
+
+## 2. Interpretation
+In this Act, unless the context otherwise requires:
+
+- "Agency" means the Atlantia Environment Agency;
+- "affected person" means a person whose home, land, livelihood or access to a resource is affected by a project;
+- "environmental approval" means a written approval given by the Agency under section 14;
+- "management plan" means the environmental and social management plan required by section 19;
+- "proponent" means a person, company or public body that proposes to carry out a project;
+- "project" means an activity listed in the First Schedule, including its construction, operation and closure.
+
+## 3. Objects of this Act
+The objects of this Act are that the effects of a project on people and nature are known before a decision is made, that harm is avoided where possible, reduced where it cannot be avoided and compensated where it remains, and that those affected are heard.
+
+# PART II — THE REQUIREMENT OF AN ASSESSMENT
+
+## 4. No project without environmental approval
+(1) A proponent shall not begin any works of a project, including site clearing, until the Agency has given an environmental approval for the project.
+
+(2) A proponent who begins works without an environmental approval commits an offence.
+
+## 5. Projects that require a full assessment
+(1) A project listed in the First Schedule requires a full environmental impact assessment.
+
+(2) The Agency may, by notice in the Gazette, require an assessment of a project that is not listed when it is likely to have significant effects.
+
+## 6. Project brief and terms of reference
+(1) A proponent shall submit a project brief to the Agency before the assessment is begun.
+
+(2) The Agency shall, within thirty days of receiving a project brief, issue terms of reference for the assessment.
+
+(3) The assessment shall follow the terms of reference and any regulations made under this Act.
+
+# PART III — THE ASSESSMENT
+
+## 7. Duties of the proponent
+(1) The proponent shall prepare an environmental impact assessment report at the proponent's own cost.
+
+(2) The proponent is responsible for the truth and completeness of the report.
+
+## 8. Registered and independent assessors
+(1) The report shall be prepared by persons registered with the Agency as environmental assessors.
+
+(2) An assessor who has an interest in the project, other than the fee for the assessment, shall not take part in preparing the report.
+
+## 9. Avoid, reduce, compensate
+The proponent shall first avoid harm to people and the environment, then reduce the harm that cannot be avoided, and compensate for the harm that remains. The report shall show how this order has been followed.
+
+# PART IV — PUBLIC PARTICIPATION
+
+## 10. Consultation
+(1) The proponent shall consult affected persons, the local council and relevant public bodies before the report is submitted.
+
+(2) Consultation shall take place early enough for the views expressed to influence the design of the project.
+
+## 11. Access to information
+The proponent shall make the report and its non-technical summary available free of charge at the office of the local council in the area of the project.
+
+## 12. Grievance mechanism
+The proponent shall establish a grievance mechanism, free of charge to affected persons, before works begin, and shall keep a record of every complaint and how it was answered.
+
+# PART V — DECISION
+
+## 13. Review of the report
+The Agency shall review the report and publish its decision within ninety days of receiving a complete report.
+
+## 14. Environmental approval
+(1) The Agency may give an environmental approval with conditions, or refuse it.
+
+(2) The proponent shall comply with every condition of the environmental approval.
+
+## 15. Validity
+An environmental approval lapses if works have not begun within three years of the date on which it was given.
+
+## 16. Material changes
+The proponent shall notify the Agency before making a material change to the design, capacity or location of an approved project.
+
+# PART VI — AFFECTED PERSONS
+
+## 17. Compensation
+(1) Where a project requires land, or removes a person's access to a resource on which their livelihood depends, the proponent shall compensate the affected person at full replacement cost.
+
+(2) Compensation shall be paid before the works that affect the person begin.
+
+## 18. Resettlement and livelihoods
+Where a household is to be moved, the proponent shall prepare a resettlement action plan and shall restore the household's livelihood to at least its level before the project.
+
+# PART VII — COMPLIANCE AND CLOSURE
+
+## 19. Environmental and social management plan
+(1) The proponent shall carry out a management plan that states for each measure who is responsible, when it will be carried out and what it will cost.
+
+(2) The proponent shall provide the staff and funds needed to carry out the management plan.
+
+## 20. Monitoring and annual compliance report
+(1) The proponent shall monitor the effects of the project as set out in the management plan.
+
+(2) The proponent shall submit an annual compliance report to the Agency not later than 31 March each year during construction and operation.
+
+## 21. Incidents
+The proponent shall notify the Agency within 24 hours of any incident that causes or threatens serious harm to people or the environment, and shall submit a written account within 14 days.
+
+## 22. Decommissioning and restoration
+(1) The proponent shall prepare a decommissioning and restoration plan as part of the report.
+
+(2) The proponent shall submit a final decommissioning plan to the Agency at least one year before operations end.
+
+## 23. Inspection
+An inspector of the Agency may at any reasonable time enter the site of a project, take samples and examine records, and the proponent shall give the inspector the assistance required.
+
+# PART VIII — PENALTIES AND FEES
+
+## 24. Penalties
+A person who contravenes this Act is liable to a fine not exceeding 500,000 Atlantian crowns or to imprisonment for a term not exceeding two years, or both.
+
+## 25. Fees
+The proponent shall pay the fees prescribed for the review of a report.
+
+# FIRST SCHEDULE — PROJECTS THAT REQUIRE A FULL ASSESSMENT
+
+- hospitals with 100 beds or more;
+- dams and reservoirs with a water surface of more than 0.5 square kilometres, and hydropower plants of 5 megawatts or more;
+- extraction of sand, gravel or stone over an area of more than 10 hectares;
+- any project within 500 metres of a designated nature area that involves buildings of more than 5,000 square metres or the disturbance of more than 2 hectares of ground.

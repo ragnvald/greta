@@ -1,0 +1,140 @@
+= Environmental Impact Assessment: Kessary Plain Gravel Extraction
+~ Near Dunsorrel, Western District, Republic of Atlantia
+~ Proponent: Kessary Aggregates Company
+~ Prepared by: Brannivar Field Consultants
+~ Submitted to the Atlantia Environment Agency, July 2026
+
+# Non-technical summary
+
+Kessary Aggregates Company proposes to extract sand and gravel from an area of 5 square kilometres on the Kessary Plain, 900 metres east of the village of Dunsorrel. About 600,000 tonnes a year will be extracted for 25 years and used in roads and buildings in the west of the country. The operation will employ about 40 persons and send about 80 lorry loads a day to the main road.
+
+The assessment has examined effects on soil, groundwater, the Kess Brook, noise, dust, birds, safety and local land use. After extraction the land will be returned to grazing. The assessors find that the effects can be managed with the measures in this report.
+
+# 1. Introduction
+
+## 1.1 Background
+The gravel pits that now supply the western part of the country will be worked out within six years. The Kessary Plain holds one of the largest known deposits of good gravel within reach of the main road.
+
+## 1.2 The assessment
+The project requires a full assessment, as extraction of gravel over more than 10 hectares. The company submitted a project brief on 15 December 2025, and the Agency issued terms of reference on 20 January 2026. Field work was carried out between March 2025 and May 2026.
+
+## 1.3 The assessors and their independence
+Brannivar Field Consultants, whose assessors are registered with the Agency, prepared the report. The lead assessor declares that the assessors have no interest in the project other than the fee for the assessment. The declaration was signed on 30 June 2026.
+
+# 2. Legal framework and approvals
+
+The project is subject to the Environmental Impact Assessment Act 2021, the Environmental Impact Assessment Regulations 2022, the Mineral Extraction Regulations 2020, the Water Resources Act 2019, the Nature and Heritage Protection Act 2018 and the Pollution Control and Waste Management Regulations 2020.
+
+| Approval | Status |
+| Environmental approval | Applied for with this report |
+| Extraction licence | Application lodged with the Mines Office in May 2026 |
+| Abstraction licence for two boreholes | To be applied for before the boreholes are drilled |
+
+No works, including the stripping of soil, will begin before the environmental approval has been given and the extraction licence issued. The company will comply with every condition of the approval and will notify the Agency before making a material change to the design, capacity or location of the pit.
+
+# 3. Project description
+
+## 3.1 Location
+The centre of the area lies at 30°06'22" N, 40°09'55" W. The area measures about 2.5 by 2.0 kilometres. The village of Dunsorrel lies 900 metres to the west. The farmhouse of Nethercote Farm, which is occupied, stands near the western boundary. The Kess Brook runs along the southern boundary.
+
+## 3.2 Stages of extraction
+The deposit will be worked in stages from east to west. The area that has been stripped of topsoil and not yet rehabilitated will not exceed 35 hectares at any time. An extraction and rehabilitation plan showing the stages, the final landform and the later use of the land has been submitted to the Mines Office, and extraction will not begin until the plan has been approved.
+
+## 3.3 Working method
+Topsoil and subsoil will be removed separately by excavator and stored in mounds not more than 2 metres high until they are used again. Gravel will be dug dry, screened and crushed in a mobile plant and loaded on lorries. No blasting will be needed. The floor of the pit will be taken down to 0.5 metres above the highest recorded level of the groundwater.
+
+## 3.4 Working hours and workforce
+The plant will work from 06:00 to 20:00, Monday to Saturday, and will not work at night or on Sundays. The workforce of about 40 persons will live in the district.
+
+## 3.5 Water, wastewater and energy
+Water for washing, about 90 cubic metres a day, and for watering roads will be taken from two boreholes. Toilets at the workshop will drain to a septic tank with a soakaway. Power will come from the national grid; excavators and lorries run on diesel.
+
+## 3.6 Waste and fuel
+Waste will consist mainly of used oil, filters, tyres, batteries and household waste from the workshop. Diesel will be held in a tank of 30,000 litres.
+
+# 4. Baseline
+
+## 4.1 Land and soil
+The plain is flat, with 30 centimetres of loam over sand and gravel to a depth of 12 metres. About two thirds of the area is grazed by sheep and one third grows barley.
+
+## 4.2 Water
+Groundwater lies 4 to 7 metres below the surface, according to 18 months of readings in six test holes. It flows south towards the Kess Brook. Dunsorrel draws its drinking water from the public supply; Nethercote Farm has a well 220 metres from the western boundary.
+
+## 4.3 Plants and animals
+The area is farmland with hedges and a few groups of trees. Surveys in the spring and summer of 2025 recorded the protected plain curlew, which nests on the ground; seven pairs were counted within the area.
+
+## 4.4 People, noise and air
+Noise measured at Nethercote Farm is 42 decibels (A) in the daytime. Dust levels are low, except at harvest. The road from the site to the main road passes no school.
+
+# 5. Public consultation
+
+## 5.1 Meeting
+A public meeting was held in Dunsorrel on 14 March 2026. It was announced seven days in advance by a poster in the village shop, and 31 persons attended. The owners of the land and the district council were consulted separately.
+
+## 5.2 Views received and answers
+
+| View | Answer |
+| Dust will settle on gardens and crops | Roads and stockpiles will be watered |
+| Lorries will damage the village road | Lorries will use a new track to the main road |
+| The well at Nethercote Farm may run dry | Groundwater will be measured |
+| Early mornings and late evenings will be noisy | Noise limits will be kept |
+
+# 6. Effects and measures
+
+## 6.1 Noise
+Noise measured at Nethercote Farm will be kept below 55 decibels (A). Soil mounds will be placed along the western boundary as noise screens. Noise will be measured at the farm at the start of each stage and whenever a complaint is made.
+
+## 6.2 Distance to dwellings
+No extraction, crushing or stockpiling will take place within 150 metres of the farmhouse at Nethercote Farm.
+
+## 6.3 Dust
+Haul roads and stockpiles will be watered in dry weather, the crusher will be fitted with water sprays and speed on haul roads will be limited to 20 kilometres an hour.
+
+## 6.4 Groundwater and the Kess Brook
+The company will measure the level and the quality of the groundwater in the six test holes and in the well at Nethercote Farm every three months. A strip 30 metres wide along the bank of the Kess Brook will be left untouched. Water from washing will pass through settling ponds and be used again.
+
+## 6.5 Vegetation and birds
+Vegetation will be cleared and topsoil stripped only between 1 August and the end of February. Workers will be told to avoid the nests of the plain curlew.
+
+## 6.6 Fuel, waste and spills
+A waste management plan will be prepared before works begin. Used oil, filters and batteries will be stored in labelled containers under cover within a bund holding 110 per cent of the largest container, handed only to a licensed carrier and entered in a register of kind, amount and destination. No waste will be burned. The diesel tank will stand on a sealed surface within a bund holding 110 per cent of its volume, more than 100 metres from the farm well. A spill response plan and spill equipment will be kept at the workshop, and staff will be trained in their use.
+
+## 6.7 Safety and roads
+Working faces and settling ponds will be fenced, warning signs put up and unauthorised persons kept out. Loads will be covered, and the company will repair any damage that its lorries cause to public roads.
+
+## 6.8 Land use and livelihoods
+The company has signed leases with the two owners of the land for 25 years. A tenant farmer grazes sheep on about 80 hectares in the eastern part. The company will discuss arrangements with the tenant before that part is opened.
+
+## 6.9 Complaints
+Residents may telephone the site manager, whose number will be posted at the entrance.
+
+# 7. Environmental management plan and monitoring
+
+## 7.1 Responsibility
+The site manager is responsible for the plan. The company will provide the staff and funds needed to carry it out.
+
+| Measure | Responsible | When |
+| Noise screens and noise measurement | Site manager | Each stage |
+| Watering of roads and stockpiles | Shift foreman | Dry weather |
+| Groundwater measurement | Site manager | Every three months |
+| Buffer along the Kess Brook | Site manager | Whole life of the pit |
+| Waste register and spill training | Workshop foreman | Whole life of the pit |
+| Rehabilitation of finished stages | Site manager | Stage by stage |
+
+## 7.2 Monitoring
+
+| What is measured | Where | How often | Standard |
+| Noise | Nethercote Farm | Each stage and on complaint | 55 decibels (A) |
+| Groundwater level and quality | Test holes and farm well | Every three months | Drinking water standards |
+| Rehabilitated ground | Finished stages | Every autumn | Grass cover |
+
+## 7.3 Reporting
+An annual compliance report will be submitted to the Agency by 31 March each year. Serious incidents will be reported to the Agency within 24 hours, with a written account within 14 days.
+
+# 8. Rehabilitation and closure
+
+Each stage will be graded, covered with the stored subsoil and topsoil and sown with grasses native to Atlantia as the extraction moves on. The final landform will be a shallow basin used for grazing. The company will propose an amount of financial security to the Mines Office in the third year of operation. When extraction ends, plant and waste will be removed, rehabilitation will be completed within one year and a closure certificate will be applied for. A final closure plan will be submitted to the Agency at least one year before operations end.
+
+# 9. Conclusion
+
+The project secures a supply of building material for the western part of the country. The assessors recommend that it be approved with the conditions that follow from this report.

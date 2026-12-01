@@ -1,0 +1,73 @@
+= Nature and Heritage Protection Act, 2018
+~ Republic of Atlantia
+~ Act No. 4 of 2018
+
+# PART I — PRELIMINARY
+
+## 1. Short title
+This Act may be cited as the Nature and Heritage Protection Act, 2018.
+
+## 2. Interpretation
+In this Act:
+
+- "Agency" means the Atlantia Environment Agency;
+- "developer" means a person, company or public body that carries out works;
+- "designated nature area" means an area entered in the Register of Nature Areas;
+- "important natural habitat" means a forest, wetland or other habitat within a designated nature area, or recorded by the Agency as nationally important;
+- "protected species" means a species named in the First Schedule;
+- "heritage site" means a place or object more than 100 years old that has archaeological, historical or cultural value.
+
+# PART II — NATURE AREAS
+
+## 3. Works in a designated nature area
+A person shall not carry out works in a designated nature area without the written consent of the Agency.
+
+## 4. Buffer around nature areas
+No building, parking area or storage yard shall be placed within 100 metres of the boundary of a designated nature area.
+
+## 5. Lighting near nature areas
+Outdoor lighting within 500 metres of a designated nature area shall be shielded, directed downwards and limited to what safety requires.
+
+## 6. No net loss of important natural habitat
+(1) Where works destroy or degrade important natural habitat, the developer shall compensate for the loss by restoring or protecting habitat of the same kind, so that there is no net loss.
+
+(2) The developer shall have a habitat offset plan approved by the Agency before any of the habitat is destroyed.
+
+# PART III — SPECIES
+
+## 7. Protected species
+(1) A person shall not kill, capture or disturb a protected species, or damage its breeding or resting place, without a permit.
+
+(2) Where a protected species is present, the developer shall prepare a species protection plan and shall monitor the species during works and operation.
+
+## 8. Season for clearing vegetation
+Trees and natural vegetation shall not be cleared, and topsoil shall not be stripped, between 1 March and 31 July, the breeding season of birds, unless the Agency has permitted it in writing.
+
+## 9. Invasive species
+A developer shall prevent the spread of invasive species by vehicles, soil and planting material, and shall replant disturbed ground only with species native to Atlantia.
+
+# PART IV — CULTURAL HERITAGE
+
+## 10. Heritage survey
+Before ground is disturbed over an area of more than 1 hectare, the developer shall have the area surveyed for heritage sites by a qualified archaeologist.
+
+## 11. Chance finds
+(1) Where an object or a site of possible heritage value is found during works, the developer shall stop work at the place at once and report the find to the Heritage Office within 48 hours.
+
+(2) Work shall not resume at the place until the Heritage Office has given permission.
+
+# PART V — GENERAL
+
+## 12. Hunting
+A person shall not hunt a game animal without a hunting licence.
+
+## 13. Register of Nature Areas
+The Agency shall keep the Register of Nature Areas and publish every change to it.
+
+# FIRST SCHEDULE — PROTECTED SPECIES
+
+- Atlantian petrel;
+- Fen warbler;
+- Plain curlew;
+- Talvenne eel;
+- Gallery orchid.

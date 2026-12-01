@@ -1,0 +1,10 @@
+# GRETA: the environment that builds the Mac app (tools/build_mac.py), Python 3.14, Apple Silicon.
+# The same packages GRETA runs on, plus PyInstaller, pinned to versions known to build a
+# working app with Python 3.14.
+#
+#   python3.14 -m venv .venv_build && .venv_build/bin/pip install -r requirements_build.txt
+
+-r requirements.txt
+
+pyinstaller==6.21.0
+pyinstaller-hooks-contrib==2026.6

@@ -1,0 +1,81 @@
+# --- Source documents: never committed -------------------------------------
+# Laws and ESIA reports are dropped into these folders by the user. They can be
+# large, copyrighted or confidential. The folders are created on first start.
+regulations/
+eia/
+*.pdf
+*.PDF
+*.doc
+*.docx
+*.ppt
+*.pptx
+
+# --- Working notes: never committed ------------------------------------------
+# Instructions for AI agents and the running notes of the work. They name folders,
+# machines and other projects of the author's, and stay on the author's computer.
+agents.md
+AGENTS.md
+CLAUDE.md
+learning.md
+history.md
+
+# Drafts of articles and posts, kept beside the papers while they are written.
+docs/linkedin_*
+
+# --- Generated working data ------------------------------------------------
+# data/ holds the database (text and quotes taken from the documents), the stored
+# model answers and settings.json, which may contain an API key. reports/ holds
+# the finished GAP reports.
+data/
+reports/
+# Sets of instructions the user saves from the Prompts window: by default into the working folder.
+*.greta-prompts.json
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# --- Secrets and local configuration ---------------------------------------
+settings.json
+settings.local.json
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+secrets.*
+# Who signs the Windows app (secrets/signing.ini, see tools/build_windows.py): never in git.
+secrets/
+signing.ini
+metadata.json
+credentials*
+.claude/
+
+# --- Python ----------------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# --- Logs, OS and editor files ---------------------------------------------
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# --- The Mac app (tools/build_mac.py) -----------------------------------------
+# build/ and dist/ are listed above. The build environment is made from requirements_build.txt.
+.venv_build/
+.venv_build_win/
+*.dmg

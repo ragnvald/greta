@@ -1,0 +1,8 @@
+# GRETA's unsigned Windows desktop build environment.
+#   py -3.14 -m venv .venv_build_win
+#   .venv_build_win\Scripts\python.exe -m pip install -r requirements_build_win.txt
+
+-r requirements.txt
+
+pyinstaller==6.21.0
+pyinstaller-hooks-contrib==2026.6

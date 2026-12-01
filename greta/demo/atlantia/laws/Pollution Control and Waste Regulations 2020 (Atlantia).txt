@@ -1,0 +1,68 @@
+= Pollution Control and Waste Management Regulations, 2020
+~ Republic of Atlantia
+~ Statutory Instrument No. 31 of 2020
+
+# PART I — PRELIMINARY
+
+## 1. Citation
+These Regulations may be cited as the Pollution Control and Waste Management Regulations, 2020.
+
+## 2. Interpretation
+In these Regulations:
+
+- "Agency" means the Atlantia Environment Agency;
+- "hazardous waste" means waste that is toxic, flammable, corrosive or infectious, including used oil, batteries and health-care waste;
+- "nearest dwelling" means the occupied house closest to the source;
+- "operator" means the person in control of an activity or a site.
+
+# PART II — NOISE AND AIR
+
+## 3. Noise limits
+Noise from a site, measured outside the nearest dwelling, school or hospital ward, shall not exceed 55 decibels (A) between 07:00 and 22:00, and 45 decibels (A) between 22:00 and 07:00.
+
+## 4. Noise monitoring
+The operator shall measure noise at the nearest dwelling at the start of each stage of the works and whenever a complaint is made, and shall keep the results.
+
+## 5. Dust
+(1) The operator shall control dust from earthworks, stockpiles and unsealed roads.
+
+(2) Where there is a dwelling within 500 metres of the works, the operator shall measure dust deposition at the dwelling every month while the works go on.
+
+## 6. Emissions to air
+A person shall not operate an incinerator, or a furnace, boiler or other combustion plant of more than 1 megawatt, without an air emission permit.
+
+# PART III — WASTE AND HAZARDOUS SUBSTANCES
+
+## 7. Waste management plan
+Before works begin, the operator of a project that requires a full assessment shall prepare a waste management plan covering the amounts, handling, transport and final disposal of waste.
+
+## 8. Hazardous waste
+(1) Hazardous waste shall be stored in labelled containers, under cover, within a bund that holds at least 110 per cent of the volume of the largest container.
+
+(2) Hazardous waste shall be handed only to a licensed carrier.
+
+(3) The operator shall keep a register of hazardous waste showing the kind, amount and destination of each consignment.
+
+## 9. Health-care waste
+(1) A health-care facility shall separate infectious waste, sharps and chemical waste at the place where they arise, in containers of distinct colours.
+
+(2) Health-care waste shall be treated at a licensed facility, or in an incinerator for which an air emission permit has been given.
+
+(3) A health-care facility shall appoint a trained waste officer.
+
+## 10. Fuel storage
+Fuel held in tanks or drums of more than 200 litres in total shall be kept on a sealed surface within a bund that holds at least 110 per cent of the volume of the largest tank.
+
+## 11. Spills
+The operator of a site where fuel or hazardous substances are stored shall keep a spill response plan and spill equipment on the site and shall train staff in their use.
+
+## 12. Burning of waste
+Waste shall not be burned in the open.
+
+# PART IV — GENERAL
+
+## 13. Litter
+A person who drops litter in a public place is liable to a fine of 200 crowns.
+
+## 14. Licensing of carriers
+The Agency shall license carriers of hazardous waste and publish their names.

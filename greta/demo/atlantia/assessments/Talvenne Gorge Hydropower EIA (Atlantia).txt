@@ -1,0 +1,178 @@
+= Environmental Impact Assessment: Talvenne Gorge Hydropower Project
+~ River Talvenne, Highland District, Republic of Atlantia
+~ Proponent: Talvenne Hydro Company
+~ Prepared by: Quillmarrow Environmental
+~ Submitted to the Atlantia Environment Agency, May 2026
+
+# Non-technical summary
+
+Talvenne Hydro Company proposes to build a dam 38 metres high across the River Talvenne at the head of Talvenne Gorge, with a reservoir of 3.0 square kilometres and a power plant of 28 megawatts. The plant will produce about 110 gigawatt hours of electricity a year, enough for some 45,000 households. Construction is expected to take 36 months and to employ up to 420 workers.
+
+The reservoir will flood 2.1 square kilometres of the Talvenne Gallery Forest, which is part of a designated nature area. Fourteen households of the hamlet of Lower Orvel will have to move. The river is used by the Talvenne eel, a protected migratory fish. The assessment finds that these effects are serious, and sets out measures to reduce and compensate them.
+
+# 1. Introduction
+
+## 1.1 Background
+Atlantia produces about 60 per cent of its electricity from imported oil. The national power plan names the Talvenne Gorge as one of three places where hydropower can be developed at a reasonable cost.
+
+## 1.2 The assessment
+The project requires a full assessment, as a dam with a reservoir of more than 0.5 square kilometres and a plant of more than 5 megawatts. The company submitted a project brief on 12 May 2025, and the Agency issued terms of reference on 10 June 2025. Field work was carried out from May 2025 to February 2026. The assessment was prepared by Quillmarrow Environmental, whose assessors are registered with the Agency.
+
+# 2. Legal framework and approvals
+
+The project is subject to the Environmental Impact Assessment Act 2021, the Environmental Impact Assessment Regulations 2022, the Water Resources Act 2019, the Nature and Heritage Protection Act 2018 and the Pollution Control and Waste Management Regulations 2020.
+
+| Approval | Status |
+| Environmental approval | Applied for with this report |
+| Impoundment licence | Application lodged on 14 April 2026 |
+| Abstraction licence for water through the turbines | Included in the same application |
+| Consent to carry out works in a designated nature area | Applied for on 14 April 2026 |
+| Discharge permit for the workers' camp | To be applied for before the camp opens |
+
+No works, including clearing, will begin before the environmental approval has been given. The company will comply with every condition of the approval and will notify the Agency before any material change to the design, capacity or location of the project.
+
+# 3. Project description
+
+## 3.1 Location
+The dam site lies at 30°31'48" N, 40°47'12" W, 22 kilometres north of the town of Colwick. The reservoir will reach 6.5 kilometres up the valley.
+
+## 3.2 Main components
+The project consists of a concrete gravity dam 38 metres high and 210 metres long, a reservoir with a surface of 3.0 square kilometres at full supply level, an intake, a tunnel of 1.4 kilometres, a power house with two turbines of 14 megawatts, a transmission line of 12 kilometres and 5 kilometres of new access road. Rock and concrete aggregate will be bought from a licensed quarry.
+
+## 3.3 Construction programme and workforce
+Construction is planned to begin in January 2027 and to last 36 months. The peak workforce will be 420. A camp for 250 workers will be built 800 metres below the dam site and more than 50 metres from the river. Wastewater from the camp will be treated in a package plant and discharged to the river under a discharge permit; the treated water will contain no more than 25 milligrams per litre of biochemical oxygen demand and 35 milligrams per litre of suspended solids.
+
+## 3.4 Operation
+The plant will run mainly in the morning and evening hours, when demand is high, and will employ 18 persons.
+
+## 3.5 Water supply, waste and fuel
+Drinking water for the camp will be taken from a borehole under an abstraction licence. Construction waste is estimated at 4,000 tonnes. Diesel will be held in two tanks of 30,000 litres at the camp. Explosives will be stored by the licensed blasting contractor off the site.
+
+# 4. Alternatives
+
+## 4.1 Dam sites
+Three dam sites were compared. An upper site would have flooded 3.4 square kilometres of forest. A lower site would have required 40 households to move. The site at the head of the gorge gives the most power for the least harm and was chosen.
+
+## 4.2 Dam height
+A dam of 30 metres would reduce the flooded forest by 0.6 square kilometres but the power produced by 35 per cent. A height of 38 metres was chosen. A run-of-river plant without a reservoir was found too small to be economic.
+
+# 5. Baseline
+
+## 5.1 Hydrology
+The mean annual flow of the River Talvenne at the dam site is 18 cubic metres a second (records of 1996 to 2025). The lowest flows, about 3 cubic metres a second, occur in late summer.
+
+## 5.2 Water quality and sediment
+Monthly samples from June 2025 to February 2026 show clear, well oxygenated water, with high turbidity after heavy rain. The river carries sand and gravel that build the bars and banks below the gorge.
+
+## 5.3 Plants and animals
+The Talvenne Gallery Forest Nature Area covers 6.4 square kilometres of tall forest along the river. Field surveys covering all four seasons recorded 212 species of plants, among them the protected gallery orchid, and 78 species of birds. The protected Talvenne eel moves up the river from April to June, and grown eels move down to the sea from October to December. Six other species of fish were recorded.
+
+## 5.4 People and land use
+Lower Orvel has 46 households. Fourteen of them have their homes and fields in the area to be flooded. The households farm, keep goats and collect forest products. Six households catch eel for sale. About 3,100 people in the villages of Brayne and Colwick Ford, below the gorge, draw water from the river or from wells beside it.
+
+## 5.5 Cultural heritage
+A qualified archaeologist surveyed the whole reservoir area and the road line between July and October 2025. The survey found the remains of three old mills and a burial ground with about 30 graves in the area to be flooded.
+
+## 5.6 Air and noise
+The area is quiet. Noise at the nearest dwelling, 600 metres from the dam site, is 35 decibels (A) in the daytime and 28 decibels (A) at night.
+
+# 6. Public consultation
+
+## 6.1 Notice
+Notice of the project was published in the Highland Gazette and the Talvenne Echo on 5 January 2026, and posted at the site and at the offices of Highland District Council. Written comments were invited for 30 days.
+
+## 6.2 Meetings
+Public meetings were held in Lower Orvel on 28 January 2026 and in Brayne on 29 January 2026, both announced 20 days in advance. Separate meetings were held with older residents, the eel fishers, a women's group and the district council.
+
+## 6.3 Views received and answers
+
+| View | Answer |
+| Households want land for land, not only money | The resettlement plan offers replacement land |
+| The eel fishery would be lost | The company will support the eel fishers |
+| Downstream villages fear low water in summer | A minimum flow will be released at all times |
+| Families ask that graves be moved with respect | Graves will be moved only after agreement with the families |
+| Villagers ask how they will be warned of floods | An emergency plan will be prepared |
+
+## 6.4 Access to the report
+The report and its non-technical summary will be available free of charge at the offices of Highland District Council.
+
+# 7. Effects and measures
+
+## 7.1 Approach
+The choice of dam site avoids the largest losses of forest and homes. The measures below reduce the remaining harm, and what cannot be avoided will be compensated.
+
+## 7.2 River flow below the dam
+A minimum flow of 0.9 cubic metres a second, which is 5 per cent of the mean annual flow, will be released below the dam at all times. The released flow will be read once a month at a staff gauge, and the readings will be kept at the power house.
+
+## 7.3 Fish
+The dam will block the movement of the Talvenne eel. The feasibility of a fish passage will be studied after the plant has been in operation for two years.
+
+## 7.4 Forest and protected species
+The reservoir will destroy 2.1 square kilometres of gallery forest. To make up for the loss, the company will plant 40,000 trees of fast-growing species along the new shore of the reservoir. Gallery orchids in the area to be flooded will be moved to similar places by a botanist, under a permit for which the company will apply, and their survival will be monitored for five years. A protection plan for the gallery orchid will be prepared before clearing begins.
+
+## 7.5 Clearing of the reservoir area
+All standing vegetation and buildings will be removed from the area to be flooded before filling begins, so that rotting material does not spoil the water. Clearing is planned from April to September 2027.
+
+## 7.6 Water quality
+The company will sample the river upstream of the reservoir and below the dam every month, and will report the results to the Agency every year. Silt traps will be built along the works.
+
+## 7.7 Safety of the dam
+The design of the dam will be reviewed by an engineer independent of the designer before construction begins. The dam will be inspected by an independent engineer every five years. An emergency preparedness plan will be prepared during construction.
+
+## 7.8 Noise and dust
+Noise at the nearest dwelling will be kept below 55 decibels (A) in the daytime and 45 decibels (A) at night, and will be measured at the start of each stage of the works and on complaint. Unsealed roads and stockpiles will be watered. Dust deposition at the two dwellings within 500 metres of the access road will be measured every month during construction. Lorry loads will be covered.
+
+## 7.9 Waste, fuel and spills
+A waste management plan covering amounts, handling, transport and final disposal will be prepared before works begin. No waste will be burned in the open. Hazardous waste, mainly used oil and batteries, will be stored in labelled containers under cover within a bund holding 110 per cent of the largest container, will be handed only to a licensed carrier and will be entered in a register of kind, amount and destination. The diesel tanks will stand on a sealed surface within a bund holding 110 per cent of the largest tank. A spill response plan and spill equipment will be kept on the site, and workers will be trained in their use.
+
+## 7.10 Resettlement and livelihoods
+A resettlement action plan has been prepared for the 14 households. They will receive replacement land and compensation at full replacement cost, and their livelihoods will be restored to at least the present level, with follow-up for three years. Compensation will be paid before the reservoir is filled. The company will support the six eel-fishing households. A grievance mechanism, free of charge, will be open before works begin, and every complaint and answer will be recorded.
+
+## 7.11 Cultural heritage
+The mill sites will be recorded before filling. The burial ground will be moved after agreement with the families and under the supervision of the archaeologist. If an object or a site of possible heritage value is found during the works, work will stop at the place at once, the find will be reported to the Heritage Office within 48 hours, and work will resume only when the Office has given permission.
+
+## 7.12 Health and safety
+The contractor will prepare a health and safety plan, provide protective equipment and run a clinic at the camp. Information on communicable diseases will be given to workers and neighbouring villages. Access to the dam and the spillway will be fenced.
+
+## 7.13 Lighting
+Outdoor lights at the dam, the power house and the camp, which lie within 500 metres of the nature area, will be shielded, directed downwards and limited to what safety requires.
+
+## 7.14 Climate
+The plant will replace electricity made from oil and so reduce the emissions of the national grid.
+
+## 7.15 Cumulative effects
+Together with the irrigation intake at Colwick Ford and the planned Highland road, the project will further reduce the summer flow of the lower river and open the valley to more traffic. The combined effect on the summer flow is judged moderate.
+
+# 8. Environmental and social management plan
+
+## 8.1 Plan and cost
+The company will appoint an environmental and social manager, and will set aside the staff and funds needed to carry out the plan.
+
+| Measure | Responsible | When | Cost in crowns |
+| Minimum flow and gauge | Operations manager | From filling | 40,000 |
+| Tree planting along the shore | Environmental manager | Years 3 to 6 | 600,000 |
+| Moving and monitoring orchids | Environmental manager | Before clearing and five years after | 180,000 |
+| Clearing the reservoir area | Contractor | April to September 2027 | 2,100,000 |
+| Resettlement and compensation | Social manager | Before filling | 9,800,000 |
+| Water sampling | Environmental manager | Monthly | 90,000 a year |
+| Waste, fuel and spill measures | Contractor | Construction and operation | 450,000 |
+
+## 8.2 Monitoring
+
+| What is measured | Where | How often | Standard |
+| Released flow | Gauge below the dam | Monthly | 0.9 cubic metres a second |
+| Water quality | Upstream and downstream | Monthly | National water standards |
+| Noise | Nearest dwelling | Each stage and on complaint | 55 and 45 decibels (A) |
+| Dust deposition | Dwellings by the access road | Monthly during construction | Pollution Control Regulations |
+| Gallery orchid | Places the plants are moved to | Twice a year for five years | Share of plants alive |
+
+## 8.3 Reporting
+An annual compliance report will be submitted to the Agency by 31 March each year, setting out the results of monitoring, incidents and any measure not carried out, with the reasons. The Agency will be notified within 24 hours of any incident that causes or threatens serious harm, and a written account will follow within 14 days.
+
+# 9. Decommissioning
+
+The dam is expected to operate for at least 80 years. If it is taken out of use, a plan for what to do with it will be prepared at that time.
+
+# 10. Conclusion
+
+The project will supply a large amount of renewable electricity at the price of a serious and lasting loss of forest. The assessors consider that it can be approved if the measures in this report are carried out.
