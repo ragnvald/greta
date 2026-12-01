@@ -15,8 +15,9 @@ Four rules:
    Texts in tests and in the guide are made up; a sentence taken from a real report as a test
    case is replaced by an invented one of the same shape.
 4. No word of the author's own list stands in a public file. The list is a file on the author's
-   computer (WORDS below), one word or phrase on a line, and is not in git: a list of what
-   must not be said would say it.
+   computer, one word or phrase on a line, and is not in git: a list of what must not be said
+   would say it. It is the file that `git config greta.words` names in this repository's own
+   configuration (a path from the repository's folder, or a full one), or data/private_words.txt.
 
 The reports, the laws, the list and the stored readings on this computer are read, and what is
 found is printed. Nothing from them is written anywhere. Exit code 1 when something was found.
@@ -41,7 +42,15 @@ GENERIC = ("social impact assessment", "end of the project", "environmental and 
            "of the volume of the largest")
 NOT_TEXT = (".png", ".gif", ".icns", ".ico", ".jpg")
 OTHERS_TEXT = "tools/licenses/"                    # licence texts, word for word, by their authors
-WORDS = REPO / "data" / "private_words.txt"        # rule 4: the author's own list, never in git (data/ is not)
+WORDS = REPO / "data" / "private_words.txt"        # rule 4: the author's own list, where no other place is named
+
+
+def word_list() -> Path:
+    """Where the author's own list is: named in this repository's own configuration, which is
+    never published, or the usual place in data/, which is not in git."""
+    named = subprocess.run(["git", "-C", str(REPO), "config", "--get", "greta.words"],
+                           capture_output=True, text=True).stdout.strip()
+    return (REPO / named).resolve() if named else WORDS
 
 
 def words(text: str) -> list[str]:
@@ -142,7 +151,7 @@ def main() -> int:
 
     print("4. Words of the author's own list:")
     try:
-        listed = [w.strip() for w in WORDS.read_text(encoding="utf-8").splitlines()]
+        listed = [w.strip() for w in word_list().read_text(encoding="utf-8").splitlines()]
     except OSError:
         listed = []
     listed = [w for w in listed if w and not w.startswith("#")]
