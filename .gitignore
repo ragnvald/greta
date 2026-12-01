@@ -12,14 +12,15 @@ eia/
 
 # --- Working notes: never committed ------------------------------------------
 # Instructions for AI agents and the running notes of the work. They name folders,
-# machines and other projects of the author's, and stay on the author's computer.
+# machines and other projects of the author's, and are kept outside this repository.
 agents.md
 AGENTS.md
 CLAUDE.md
 learning.md
 history.md
 
-# Drafts of articles and posts, kept beside the papers while they are written.
+# Drafts of articles and posts are kept outside this repository;
+# this keeps one out if it should land here.
 docs/linkedin_*
 
 # --- Generated working data ------------------------------------------------
@@ -72,6 +73,7 @@ dist/
 Thumbs.db
 .idea/
 .vscode/
+*.code-workspace
 *.swp
 
 # --- The Mac app (tools/build_mac.py) -----------------------------------------
