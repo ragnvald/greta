@@ -463,7 +463,7 @@ def test_the_table_counts_down_while_a_run_goes_on_and_the_end_is_said_clearly()
     # A step done from the start, or an approximate one: the last look holds the whole document.
     assert cd(199, 1990.0, 0, 58, 0, True) == (199, 1990.0) and cd(199, 1990.0, 23, 58, 0, True)[0] == 176
     assert cd(199, 1990.0, 58, 58, 3, True) == (141, 1410.0)                 # the document is through: its 58 are off
-    # An ordinary run, steps 1-4: the calls answered before the last look were left out of it already.
+    # An ordinary run, the steps asked in one round: the calls answered before the last look were left out of it already.
     assert cd(50, 500.0, 12, 58, 8, False) == (46, 460.0) and cd(50, 500.0, 8, 58, 8, False)[0] == 50
     assert cd(2, 20.0, 4, 27, 0, True)[0] == 23              # never below what the document in progress still needs
     assert cd(30, 300.0, 5, 58, None, False)[0] == 53        # a new document, not looked at yet: at least its own calls
@@ -1117,8 +1117,14 @@ def test_what_is_said_about_a_set():
 
 def test_the_instructions_tab_says_whose_words_are_in_force():
     from greta import wording as w
-    assert w.instruction_where("scope") == "Preparing the laws · step 1b"
-    assert w.instruction_where("gap") == "Analysing an ESIA · step 5b"
+    assert w.instruction_where("scope") == "Preparing the laws · step 2"
+    assert w.instruction_where("gap") == "Analysing an ESIA · step 7"
+    # the steps are numbered 1 to 7 in the order they are done, and one place holds the numbers
+    from greta import pipeline
+    assert [w.STEP_NUMBER[s] for s in pipeline.STEPS] == [1, 2, 3, 4, 5, 6, 7] and set(w.STEP_NAME) == set(pipeline.STEPS)
+    assert pipeline.STEP_LABELS["scope"] == "2. Which requirements an ESIA must answer" == w.step_label("scope")
+    assert pipeline.STEP_LABELS["gap"] == "7. Gap analysis" and pipeline.STEP_LABELS["scans"] == "Reading scanned pages"
+    assert all(w.INSTRUCTION[k][1] in w.STEP_NUMBER for k in w.INSTRUCTION)
     assert w.instruction_item("gap", False) == "Comparison (gap analysis)"
     assert w.instruction_item("gap", True).endswith("· your wording")
     assert w.instructions_count(0).startswith("Every instruction") and w.instructions_count(1).startswith("1 instruction is")
@@ -1308,6 +1314,7 @@ def test_the_box_under_the_tabs_names_what_the_page_has():
         assert f"“{named}”" in " ".join(w.PAGE_RESULTS + w.PAGE_HELP) and f'"{named}"' in code
     assert code.count("PageBox(wording.PAGE_") == 5    # one for each of the five tabs
     assert w.settings_saved("14:02") == "Saved at 14:02."
+    assert w.window_title("0.5.0").startswith("GRETA 0.5.0 — Gap and Risk") and "window_title(__version__)" in code
 
 
 def test_the_documents_tab_has_one_row_of_buttons_under_each_list():

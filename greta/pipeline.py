@@ -24,16 +24,7 @@ STEPS = ["requirements", "scope", "commitments", "facts", "summary", "applicabil
 # every ESIA that is ever compared with it. The ESIA steps are done per report.
 LAW_STEPS = ("requirements", "scope")
 ESIA_STEPS = ("commitments", "facts", "summary", "applicability", "gap")
-STEP_LABELS = {
-    "scans": "Reading scanned pages",
-    "requirements": "1. Requirements from regulations",
-    "scope": "1b. Which requirements an ESIA must answer",
-    "commitments": "2. Commitments from ESIA",
-    "facts": "3. Project facts",
-    "summary": "4. Project summary",
-    "applicability": "5a. Applicability filter",
-    "gap": "5b. Gap analysis",
-}
+STEP_LABELS = {"scans": "Reading scanned pages", **{step: wording.step_label(step) for step in STEPS}}     # "1. …" to "7. …"
 ROLE = {"scope": "reason", "requirements": "extract", "commitments": "extract", "facts": "extract",
         "summary": "reason", "applicability": "reason", "gap": "reason"}
 
@@ -363,7 +354,7 @@ class Pipeline:
         i, n = self._of or (i, n)
         return f"{doc['title'][:60]} ({i}/{n})"
 
-    # ------------------------------------------------------------ steps 1 + 2
+    # ------------------------------------------------------------ steps 1 and 3: reading a law, reading an ESIA
     def _replaced(self, table: str, did: int) -> None:
         """The items of a document are about to be replaced, so everything built on the
         old ones is void. Called inside the transaction that replaces them.
@@ -465,7 +456,7 @@ class Pipeline:
         self._extract_items("commitments", self._usable_docs(eia_ids, True), extract.plan_commitments,
                             lambda doc: (extract.parse_commitments, "commitments"), ins)
 
-    # ---------------------------------------------------------------- step 1b
+    # ---------------------------------------------------------------- step 2: what an ESIA must answer
     def scope_inputs(self, doc):
         rows = self.con.execute(
             """SELECT r.*, d.title AS law FROM requirements r JOIN documents d ON d.id=r.doc_id
@@ -571,7 +562,7 @@ class Pipeline:
             pending = [r for r in pending if r["key"] not in words]
         return words, pending
 
-    # ------------------------------------------------------------ steps 3 + 4
+    # ------------------------------------------------------------ steps 4 and 5: facts and summary
     def step_facts(self, eia_ids):
         docs = self._usable_docs(eia_ids)
         for i, doc in enumerate(docs, 1):
@@ -650,7 +641,7 @@ class Pipeline:
             else:
                 self.log("  no summary produced — run again to retry")
 
-    # ---------------------------------------------------------------- step 5a
+    # ---------------------------------------------------------------- step 6: which requirements apply
     def universe(self, reg_ids) -> list[dict]:
         """Requirements screened for applicability: selected laws, duties on the
         developer, not operational/administrative ones (unclassified = kept).
@@ -759,7 +750,7 @@ class Pipeline:
             self.log(f"  {na} of {len(reqs)} set aside as not applicable, {nu} undetermined"
                      + (f"; {failed} not assessed — run again" if failed else ""))
 
-    # ---------------------------------------------------------------- step 5b
+    # ---------------------------------------------------------------- step 7: the comparison
     def gap_inputs(self, did, reqs):
         app, why = {}, {}
         for row in self.con.execute("SELECT req_id, applies, reason FROM applicability WHERE eia_id=?", (did,)):
@@ -1177,9 +1168,9 @@ def counted_down(left: int, seconds: float, done: int, total: int, at: int | Non
     at the last look (None: not looked at since it began).
 
     What the last look holds of that document differs. Where stored answers count as kept
-    (steps 1-4 of an ordinary run) it left out the calls answered by then, so only the
+    (the steps asked in one round, in an ordinary run) it left out the calls answered by then, so only the
     calls since are taken off. Where they do not (`whole`: a step done from the start, and
-    the approximate steps 5a/5b) it holds the whole document, so all its calls are taken
+    the approximate steps, `SEVERAL_ROUNDS`) it holds the whole document, so all its calls are taken
     off. Never below what the document in progress still needs."""
     now = total - done
     now = max(now, left) if at is None else max(now, left - (done if whole else done - at))
@@ -1232,8 +1223,8 @@ def found(con, reg_ids: list[int], eia_ids: list[int]) -> dict[str, dict]:
 
 def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None = None,
              again: Iterable[str] = (), running: bool = False) -> Estimate:
-    """What is done, and the model calls and time still needed. Exact for steps 1-4 (the
-    real prompts are built and looked up in the cache); approximate for 5a/5b until their
+    """What is done, and the model calls and time still needed. Exact for the steps asked in
+    one round (the real prompts are built and looked up in the cache); approximate for the others until their
     inputs exist. Every step also says for how many documents it is finished and still
     valid (`done` of `of`) and what it has produced (`found`), so that the table has
     something to say after a run, when nothing is left.
@@ -1317,7 +1308,7 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
     for doc in regs:
         n_cmp -= con.execute("SELECT COUNT(*) FROM requirements WHERE doc_id=? AND addressee!='authority' "
                              "AND scope='general'", (doc["id"],)).fetchone()[0]
-    for doc in regs:                       # 1b: scope classification still to do?
+    for doc in regs:                       # step 2: scope classification still to do?
         if p.state_ok(doc["id"], "requirements", p._text_sig(doc)):
             rs, sig = p.scope_inputs(doc)
             sorted_ = p.state_ok(doc["id"], "scope", sig)

@@ -2606,7 +2606,7 @@ class AboutDialog(QDialog):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GRETA — Gap and Risk Evaluation Tool for environmental Assessments")
+        self.setWindowTitle(wording.window_title(__version__))       # the version in the frame: which GRETA this is
         self.resize(1250, 820)
         config.ensure_dirs()
         self.con = dbm.connect()

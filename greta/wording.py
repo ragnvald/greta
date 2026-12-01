@@ -89,6 +89,20 @@ def selection_line(laws: int, ready: int, esias: int, unreadable: int = 0) -> st
     return f"{left} &nbsp;&nbsp; {right}{skipped}"
 
 
+# The steps of a run, numbered in the order they are done: two for a law, then five for an ESIA.
+# This is the one place that holds the numbers; the table, the log and the instructions take them
+# from here. (They were 1, 1b, 2, 3, 4, 5a and 5b, in the order the steps were thought of.)
+STEP_NUMBER = {"requirements": 1, "scope": 2, "commitments": 3, "facts": 4, "summary": 5, "applicability": 6, "gap": 7}
+STEP_NAME = {"requirements": "Requirements from regulations", "scope": "Which requirements an ESIA must answer",
+             "commitments": "Commitments from ESIA", "facts": "Project facts", "summary": "Project summary",
+             "applicability": "Applicability filter", "gap": "Gap analysis"}
+
+
+def step_label(step: str) -> str:
+    """'2. Which requirements an ESIA must answer': the name of a step in the table and in the log."""
+    return f"{STEP_NUMBER[step]}. {STEP_NAME[step]}"
+
+
 LAW_BAND = "Preparing the laws · once per law — read now, reused for every ESIA"
 ESIA_BAND = "Analysing the ESIAs · once per ESIA — compared with the ticked laws"
 
@@ -214,6 +228,11 @@ def total_state(calls: int, approx: bool = False, kept_only: bool = False, perce
     if calls > 0:
         return left
     return KEPT if kept_only else "nothing left to do"
+
+
+def window_title(version: str) -> str:
+    """The frame of the window: the name, the version, and what the name stands for."""
+    return f"GRETA {version} — Gap and Risk Evaluation Tool for environmental Assessments"
 
 
 # ------------------------------------------------- the log (greta.activity): what the user did
@@ -790,7 +809,7 @@ def compared_how(compared: int, looked: int, commitments: int) -> str:
 
 def looked_method(n: int) -> str:
     what = "the 1 requirement" if n == 1 else f"each of the {n} requirements"
-    return (f"For {what} about what the report must contain, step 5 searched the report's own text instead: short "
+    return (f"For {what} about what the report must contain, step {STEP_NUMBER['gap']} searched the report's own text instead: short "
             f"passages were ranked by search words made from the requirement, and the best, followed by the next best "
             f"when the matter was not found whole, were judged by the model. A quote that was to show a matter covered "
             f"was then asked about by itself; where the answer was that it does not show it, and no better passage was "
@@ -1133,43 +1152,43 @@ def instructions_about(n: int) -> list[str]:
             "biodiversity: read the instructions, and put any of them in your own words. Your wordings can be saved "
             "as a set and exchanged with others. GRETA's standard wording can always be brought back."]
 PHASE_LAWS, PHASE_ESIA = "Preparing the laws", "Analysing an ESIA"
-INSTRUCTION = {     # key → (name, where it is used, what it decides)
-    "requirements": ("Requirements from the laws", "step 1",
+INSTRUCTION = {     # key → (name, the step it is used in, what it decides)
+    "requirements": ("Requirements from the laws", "requirements",
                      "What counts as a legal requirement when a law is read, and how it is noted."),
-    "guidance": ("Provisions of guidelines and standards", "step 1",
+    "guidance": ("Provisions of guidelines and standards", "requirements",
                  "What a guideline or a standard asks of a project and of its assessment. It is used for the "
                  "documents you have marked as a guideline or standard on the Documents tab; they are read in full."),
-    "scope": ("Duties an ESIA should answer", "step 1b",
+    "scope": ("Duties an ESIA should answer", "scope",
               "Which requirements an ESIA report can be expected to answer, and which lie outside it, such as fees "
               "and formalities."),
-    "general": ("General duties", "step 1b",
+    "general": ("General duties", "scope",
                 "Which duties no ESIA report answers, such as obeying an order if one is issued. The report lists "
                 "them together."),
-    "method": ("How a requirement is compared", "step 1b",
+    "method": ("How a requirement is compared", "scope",
                "Whether a requirement is met by what the proponent does, and so compared with the commitments, or "
                "by what the report itself holds, and so looked up in its text."),
-    "terms": ("Search words", "step 1b",
+    "terms": ("Search words", "scope",
               "The words by which the places of a report that deal with a requirement are found."),
-    "commitments": ("Commitments from the ESIA", "step 2",
+    "commitments": ("Commitments from the ESIA", "commitments",
                     "What counts as a promise, or as a statement that something is already in place, when an ESIA "
                     "report is read."),
-    "facts": ("Project facts", "step 3",
+    "facts": ("Project facts", "facts",
               "The basic facts taken from the opening pages: name, proponent, place, area and dates."),
-    "profile": ("Project characteristics", "step 3",
+    "profile": ("Project characteristics", "facts",
                 "The description of the project that decides which requirements apply: water, wastewater, land, "
                 "protected areas and more."),
-    "summary": ("Project summary", "step 4", "How the short summary of the project is written."),
-    "laws": ("Laws that apply", "step 5a",
+    "summary": ("Project summary", "summary", "How the short summary of the project is written."),
+    "laws": ("Laws that apply", "applicability",
              "Which whole laws are set aside because they govern something the project does not involve."),
-    "applicability": ("Requirements that apply", "step 5a",
+    "applicability": ("Requirements that apply", "applicability",
                       "Whether a requirement applies to this project, judged on the project's characteristics."),
-    "gap": ("Comparison (gap analysis)", "step 5b",
+    "gap": ("Comparison (gap analysis)", "gap",
             "How the model judges whether what the report says answers a requirement: covered, partial or "
             "missing. It judges the substance, not the wording."),
-    "find": ("What the report contains", "step 5b",
+    "find": ("What the report contains", "gap",
              "How the model judges whether passages of the report hold what a requirement asks the report to "
              "contain."),
-    "check": ("Does the quote show it", "step 5b",
+    "check": ("Does the quote show it", "gap",
               "A second question about each passage quoted as showing that the report contains a matter: whether "
               "it does show it."),
 }
@@ -1189,8 +1208,8 @@ def instruction_name(key: str) -> str:
 
 
 def instruction_where(key: str) -> str:
-    """'Preparing the laws · step 1b'."""
-    return f"{PHASE_LAWS if key in LAW_INSTRUCTIONS else PHASE_ESIA} · {INSTRUCTION[key][1]}"
+    """'Preparing the laws · step 2'."""
+    return f"{PHASE_LAWS if key in LAW_INSTRUCTIONS else PHASE_ESIA} · step {STEP_NUMBER[INSTRUCTION[key][1]]}"
 
 
 def instruction_item(key: str, own: bool) -> str:
