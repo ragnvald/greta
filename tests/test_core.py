@@ -313,6 +313,11 @@ def test_settings_file_cannot_stop_the_program(tmp_path, monkeypatch):
     (tmp_path / "settings.json").write_text('{"llm": {"models": {"extract": "m1"}, "parallel_calls": 4}, "org": {"name": "Agency"}}')
     s = config.load_settings()
     assert config.model_for(s, "reason") == "m1" and s["llm"]["parallel_calls"] == 4 and s["org"]["name"] == "Agency"
+    assert s["report"]["pdf_after_run"] is True                       # a PDF for each ESIA, unless the user says no
+    for written, read in (('{"report": {"pdf_after_run": false}}', False), ('{"report": {"pdf_after_run": "no"}}', True),
+                          ('{"report": 5}', True), ('{"report": {}}', True)):
+        (tmp_path / "settings.json").write_text(written)
+        assert config.load_settings()["report"]["pdf_after_run"] is read
 
 
 def test_the_logo_is_gretas_own_copy_in_the_working_folder(tmp_path, monkeypatch):
@@ -466,6 +471,18 @@ def test_the_table_counts_down_while_a_run_goes_on_and_the_end_is_said_clearly()
 
     assert w.step_running(1, 4, False, 23, 58) == "1 of 4 reports · in progress: 23 of 58 model calls"
     assert w.step_running(0, 1, True, 1, 1) == "0 of 1 law · in progress: 1 of 1 model call"
+    # a step that asks in several rounds: only what is answered is said, and the count never starts over
+    assert w.step_running(0, 1, False, 39, 42, rounds=True) == "0 of 1 report · in progress: 39 model calls answered"
+    count, doc = pipeline.CallCount(), "Hospital EIA (1/1)"
+    assert count.take("gap", doc, 0, 4) == (True, 0, 4) and count.take("gap", doc, 4, 4) == (False, 4, 4)
+    assert count.take("gap", doc, 0, 20) == (False, 4, 24) and count.take("gap", doc, 20, 20) == (False, 24, 24)
+    assert count.take("gap", doc + " · checking quotes", 0, 18) == (False, 24, 42)
+    assert count.take("gap", doc + " · checking quotes", 15, 18) == (False, 39, 42)       # 39 answered, not "15 of 18"
+    assert count.take("gap", doc + " · checking quotes", 2, 3)[1:] == (41, 42)           # asked again under the same name
+    assert count.take("gap", "Quarry EIA (2/2)", 0, 6) == (True, 0, 6)                    # another document: from nought
+    assert count.take("summary", "Quarry EIA (2/2)", 0, 1) == (True, 0, 1)                # another step: from nought
+    assert cd(47, 470.0, 39, 42, 0, True)[0] == 8            # what is left counts every round of the document
+    assert set(pipeline.SEVERAL_ROUNDS) <= set(pipeline.STEPS)
     assert w.total_state(302, True) == "~302 model calls" and w.total_state(0) == "nothing left to do"
     assert w.total_state(0, kept_only=True) == "reuse kept answers"
     assert w.total_state(285, True, percent=34) == "34 % done · ~285 model calls left" and w.total_state(0, percent=100) == "100 % done"
@@ -556,12 +573,13 @@ def test_ranking_bridges_the_vocabulary_of_law_and_report():
 
 def test_wording_for_doing_it_again_and_folder_changes():
     from greta import wording as w
-    assert w.again_notes(False, False, 5, 2) == []
-    one, both = w.again_notes(True, False, 1, 2), w.again_notes(True, True, 13, 1)
-    assert "1 law will be read from the start" in one[0] and "analysed against it" in one[0] and len(one) == 1
-    assert "13 laws will be read" in both[0] and "against them" in both[0] and "every step for 1 ESIA report will be done again" in both[1]
-    assert w.again_notes(True, True, 0, 0) == []
-    assert all("counts that in" in n and "do not include" not in n for n in both)      # the table counts the work now
+    # doing it again is a button with two choices, and each asks first (no box to tick, no note under the table)
+    assert not hasattr(w, "again_notes") and w.AGAIN_BUTTON and "again" in w.LAWS_AGAIN and "again" in w.ESIAS_AGAIN
+    many, one = w.reanalyse_ticked_question(3, 6), w.reanalyse_ticked_question(1, 1)
+    assert many.startswith("Analyse 3 ESIA reports again from the start?") and "They are compared with the 6 laws ticked" in many
+    assert one.startswith("Analyse 1 ESIA report again") and "It is compared with the 1 law ticked" in one
+    assert "not read again" in many and "found in the reports earlier" in many and "found in the report earlier" in one
+    assert w.band_now("1 of 6 laws to read", "1. Requirements") == "1 of 6 laws to read · now: 1. Requirements"
     q = w.reread_question(3, 2)
     assert q.startswith("Read 3 laws again from the start?") and "2 ESIA reports analysed against them" in q
     assert "analysed against" not in w.reread_question(1, 0) and "found in it earlier" in w.reread_question(1, 0)
@@ -570,7 +588,7 @@ def test_wording_for_doing_it_again_and_folder_changes():
     assert "the 1 law ticked" in w.reanalyse_question(1) and w.ANALYSE_AGAIN.endswith("…")
     assert w.folders_note(1, 0, 0, 0) == "The lists were updated: 1 added."
     assert w.folders_note(2, 1, 1, 0) == "The lists were updated: 2 added, 1 replaced, 1 renamed." and w.folders_note(0, 0, 0, 0) == ""
-    for text in (w.LAWS_HINT, w.FOLDERS_BUSY, w.FOLDERS_GONE, one[0], q):
+    for text in (w.AGAIN_HINT, w.LAWS_AGAIN_TIP, w.ESIAS_AGAIN_TIP, w.PDF_EACH_TIP, w.FOLDERS_BUSY, w.FOLDERS_GONE, many, q):
         assert not any(bad in text.lower() for bad in ("cache", "pipeline", "chunk", "llm", "token"))
 
 
@@ -1275,3 +1293,122 @@ def test_the_sentences_about_guidelines_and_standards():
     assert w.instruction_where("guidance").startswith(w.PHASE_LAWS) and "guidelines and standards" in w.instruction_effect("guidance")
     assert w.tried("en", "English", 0, 5) == w.tried("en", "English", 0, 5, False)
     assert len(w.tried("en", "English", 0, 5, True)) == len(w.tried("en", "English", 0, 5)) + 1
+
+
+def test_the_box_under_the_tabs_names_what_the_page_has():
+    """Every tab opens with a heading and a few lines; the buttons a box names are the page's own."""
+    import inspect
+    from greta import gui, wording as w
+    for page in (w.PAGE_ANALYSIS, w.PAGE_RESULTS, w.PAGE_SETTINGS, w.PAGE_HELP):
+        assert len(page) >= 2 and all(page) and not page[0].endswith(".")
+        assert all(line.endswith(".") for line in page[1:])
+    assert w.PAGE_DOCUMENTS and w.SETTINGS_SAVE in " ".join(w.PAGE_SETTINGS)
+    code = inspect.getsource(gui)
+    for named in ("Export PDF", "Export Word", "About"):
+        assert f"“{named}”" in " ".join(w.PAGE_RESULTS + w.PAGE_HELP) and f'"{named}"' in code
+    assert code.count("PageBox(wording.PAGE_") == 5    # one for each of the five tabs
+    assert w.settings_saved("14:02") == "Saved at 14:02."
+
+
+def test_the_documents_tab_has_one_row_of_buttons_under_each_list():
+    """Ticking all is a box in the head of the list, the folders are watched, and doing it again is a right-click."""
+    import inspect
+    from greta import gui, wording as w
+    code = inspect.getsource(gui.DocumentsTab)
+    for gone in ('"Select all"', '"None"', '"Open folder"', '"Upload PDFs…"'):
+        assert gone not in code
+    assert w.ADD_PDFS == "Add PDFs…" and "Upload" not in inspect.getsource(w)
+    assert "copy" in w.ADD_PDFS_TIP and "right-click" in w.DOCUMENTS_HOW and w.DOCUMENT_COLUMN.strip() == "Document"
+    assert set(w.VIEW) == {"regulation", "eia"} and w.READ_AGAIN.endswith("…") and w.RESCAN in w.FOLDERS_GONE
+    assert "TickAll(" in code and "customContextMenuRequested" in code and "self.b_rescan.hide()" in code
+    # a button that cannot be used is off and says what to do: nothing read yet, no document highlighted
+    assert set(w.NOT_READ) == {"regulation", "eia"} and "_why_not" in code
+    assert "Prepare laws only" in w.NOT_READ["regulation"][1] and "Run analysis" in w.NOT_READ["eia"][1]
+    assert w.NO_DOCUMENT_TIP.startswith("Click a document")
+
+
+def test_the_connection_test_asks_both_models_and_says_ok_in_plain_words(monkeypatch):
+    from greta import llm, wording as w
+    asked = []
+    monkeypatch.setattr(llm, "_complete", lambda settings, role, *a, **k: asked.append(role) or '{"ok": true}')
+    same = {"llm": {"models": {"extract": "a", "reason": "a"}}}
+    two = {"llm": {"models": {"extract": "a", "reason": "b"}}}
+    assert len(llm.test_connection(same)) == 1 and asked == ["extract"]         # the same model is asked once
+    assert len(llm.test_connection(two)) == 2 and asked == ["extract", "extract", "reason"]
+    assert w.connection_ok([6.44]) == "OK. The model answered in 6.4 s."
+    both = w.connection_ok([6.44, 2.0])
+    assert both.startswith("OK. Both models answered") and "6.4 s" in both and "2.0 s" in both
+    assert "{" not in both and "true" not in both                                 # no answer of the model's is shown
+
+    def fails(settings, role, *a, **k):
+        raise llm.LLMError("no answer")
+    monkeypatch.setattr(llm, "_complete", fails)
+    try:
+        llm.test_connection(two)
+    except llm.LLMError as e:
+        assert str(e) == "a: no answer"                                            # which model it was
+    else:
+        raise AssertionError("a model that does not answer must be reported")
+
+
+def test_rows_of_the_findings_are_copied_as_a_table_and_as_plain_text():
+    from greta import gui, wording as w
+    plain, table = gui.rows_for_clipboard(
+        ["Status", "Requirement"],
+        [["missing", "A developer must\nobtain a licence <before> work\tbegins."], ["covered", "Noise & dust are monitored."]])
+    lines = plain.split("\n")
+    assert lines[0] == "Status\tRequirement" and len(lines) == 3              # the headings, then one line to a row
+    assert lines[1] == "missing\tA developer must obtain a licence <before> work begins."      # no break or tab inside a cell
+    assert table.startswith("<table") and "<th>Status</th><th>Requirement</th>" in table
+    assert "must<br>obtain a licence &lt;before&gt;" in table and "Noise &amp; dust" in table and table.count("<tr>") == 3
+    assert w.rows_copied(1) == "1 row copied, with the headings." and w.rows_copied(3).startswith("3 rows copied")
+    assert "Ctrl+C" in w.copy_hint("Ctrl+C") and "table" in w.copy_hint("Ctrl+C") and w.copy_hint("x").endswith(".")
+
+
+def test_the_logo_in_the_window_is_the_icon_of_the_app():
+    """One drawing: the builds make the app's icon from it, and the window its logo."""
+    import importlib.util
+    import inspect
+    import os
+    from pathlib import Path
+    from greta import gui, icon_art
+    spec = importlib.util.spec_from_file_location("tools_icon_art", Path(__file__).parent.parent / "tools" / "icon_art.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)                      # what `import icon_art` gives the two builds
+    assert tool.at is icon_art.at and tool.draw is icon_art.draw
+    assert tool.MAC_TILE == icon_art.MAC_TILE and tool.WINDOWS_TILE == icon_art.WINDOWS_TILE
+    code = inspect.getsource(gui)
+    assert "logo(56)" in code and "logo(26)" in code   # the About window and the header
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtGui import QGuiApplication
+    app = QGuiApplication.instance() or QGuiApplication(["test"])
+    small, large = icon_art.shown(26, 2.0), icon_art.shown(56)
+    assert (small.width(), small.devicePixelRatio()) == (52, 2.0) and (large.width(), large.height()) == (56, 56)
+    assert small.pixelColor(26, 26).alpha() == 255 and small.pixelColor(0, 0).alpha() == 0     # a tile with round corners
+    del app
+
+
+def test_the_log_has_one_line_with_the_time_for_what_the_user_and_greta_do(tmp_path, monkeypatch):
+    import time
+    from greta import activity, config, wording as w
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")              # the folder is made when the first line is written
+    at = time.mktime((2026, 11, 20, 15, 11, 0, 0, 0, -1))
+    assert activity.line("Application opened", at=at) == "2026.11.20 15:11  -  Application opened"
+    assert activity.line("Analysis", activity.COMPLETED, at) == "2026.11.20 15:11  -  COMPLETED: Analysis"
+    assert activity.line("  70 requirements\n", at=at).endswith("  -    70 requirements")       # it belongs to the line before
+    assert activity.line("two\nlines  here", at=at).endswith("  -  two lines here")
+    heard = []
+    monkeypatch.setattr(activity, "_listeners", [heard.append, lambda line: 1 / 0])      # a listener that fails costs nothing
+    first = activity.note(w.LOG_OPENED)
+    second = activity.note(w.log_started(False, 5, 2), activity.STARTED)
+    assert heard == [first, second] and second.endswith("  -  STARTED: Analysis of 2 ESIA reports against 5 laws")
+    assert activity.path().read_text(encoding="utf-8") == first + "\n" + second + "\n" and activity.tail(1) == [second]
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "a file" / "below")
+    (tmp_path / "a file").write_text("x")
+    assert activity.note("nowhere to write").endswith("nowhere to write") and activity.tail() == []     # never stops the work
+    assert w.log_started(True, 1, 0, reread=True) == "Preparing 1 law, read again from the start"
+    assert w.log_started(False, 5, 2, again=True).endswith("against 5 laws, every step done again")
+    assert w.log_added(1, True) == "1 PDF file added to the laws" and w.log_added(3, False) == "3 PDF files added to the ESIA reports"
+    assert w.log_folders(0, 0, 0, 0) == "Folders scanned: no change" and w.log_folders(2, 1, 0, 0) == "Folders scanned: 2 added, 1 replaced"
+    assert w.log_folders(1, 0, 0, 0, by_itself=True) == "Files changed in the folders: 1 added"
+    assert set(activity.KINDS) == {"STARTED", "COMPLETED", "CANCELLED", "ERROR", "WARNING"}

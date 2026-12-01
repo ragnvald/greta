@@ -1,14 +1,25 @@
 """Look of the desktop app: a calm light scheme for review work.
 
-Green-teal is the working colour (environment, "go"); red/amber/green are kept
-for finding status only, so colour in the tables always means status. The one red
-thing outside them is the Quit button in the header, in a duller red.
+Dark green is the working colour (environment, "go"), and it is the only green: it marks what
+can be pressed and what is open. Everything it lies on is a warm, neutral grey, like paper. The
+surfaces were once tinted with the green (a pale mint on every box and line); with a box under
+every tab that became the colour of the whole window. Red/amber/green are kept for finding
+status only, so colour in the tables always means status. The one red thing outside them is the
+Quit button in the header, in a duller red.
 """
 from PySide6.QtGui import QColor, QPalette
 
-PRIMARY, PRIMARY_DARK, PRIMARY_SOFT = "#1F5C4D", "#17463B", "#E3EFEB"
-BG, PANEL, LINE, TEXT, MUTED = "#F3F5F4", "#FFFFFF", "#CFD8D5", "#1E2A2E", "#5F6F6B"
-TAB_IDLE, TAB_LINE = "#E2E8E5", "#B7C4BF"      # a tab that is not open, and the line under the row of tabs
+PRIMARY, PRIMARY_DARK = "#1F5C4D", "#17463B"   # the icon is drawn in these too (icon_art)
+PRIMARY_SOFT = "#EEEBE3"                       # the ground of a box that explains, a band of a table, a button under the mouse
+BG, PANEL, LINE, TEXT, MUTED = "#F6F5F2", "#FFFFFF", "#D9D5CC", "#20262A", "#666A64"
+TAB_IDLE, TAB_LINE = "#E9E6DF", "#C6C1B6"      # a tab that is not open, and the line under the row of tabs
+HEAD = "#ECE9E2"                               # the head of a list or a table, and the side of the About window
+FAINT, DIM = "#F0EEE9", "#A2A39B"              # what is switched off: its ground and its words
+ALT, GRID = "#FAF9F6", "#E9E6DF"               # every other row of a list, and the lines between rows
+ON_PRIMARY, ON_PRIMARY_LINE = "#E3E6DC", "#7D9A8B"      # small words and a thin line on the dark green
+PRIMARY_OFF = "#A9B5AB"                        # the one filled button, when it cannot be pressed
+BOX_LINE = "#7F9C8E"                           # the frame of a box that explains: green, the same all the way round,
+                                               # and fainter than the frame of the open tab (thinner, and paler)
 
 QSS = f"""
 QWidget {{ color: {TEXT}; font-size: 13px; }}
@@ -16,10 +27,10 @@ QMainWindow, QScrollArea, QScrollArea > QWidget > QWidget {{ background: {BG}; }
 #header {{ background: {PRIMARY}; }}
 #header QLabel {{ color: white; }}
 #appName {{ font-size: 20px; font-weight: 700; letter-spacing: 1px; }}
-#about {{ background: {PRIMARY_SOFT}; border: 1px solid {LINE}; border-left: 4px solid {PRIMARY};
-          border-radius: 4px; padding: 10px 14px; margin-bottom: 4px; }}
-#appSub {{ color: #CFE3DC; font-size: 12px; }}
-#aboutLink {{ background: transparent; color: #CFE3DC; font-size: 12px; border: 1px solid #5E8B7F; border-radius: 4px;
+#pageBox {{ background: {PRIMARY_SOFT}; border: 1px solid {BOX_LINE}; border-radius: 4px; }}
+#pageBox QLabel {{ background: transparent; }}
+#appSub {{ color: {ON_PRIMARY}; font-size: 12px; }}
+#aboutLink {{ background: transparent; color: {ON_PRIMARY}; font-size: 12px; border: 1px solid {ON_PRIMARY_LINE}; border-radius: 4px;
              padding: 2px 10px; }}
 #aboutLink:hover {{ color: white; border-color: white; background: transparent; }}
 #quitLink {{ background: #A8483F; color: white; font-size: 12px; border: 1px solid #D49A93; border-radius: 4px;
@@ -30,9 +41,9 @@ QMainWindow, QScrollArea, QScrollArea > QWidget > QWidget {{ background: {BG}; }
 
 /* About: the band of the main window at the top, the topics at the left, the page beside them. */
 #aboutBand {{ background: {PRIMARY}; }}
-#aboutBand QLabel {{ color: #CFE3DC; background: transparent; font-size: 13px; }}
+#aboutBand QLabel {{ color: {ON_PRIMARY}; background: transparent; font-size: 13px; }}
 #aboutBand #aboutName {{ color: white; font-size: 26px; font-weight: 700; letter-spacing: 2px; }}
-#aboutSide {{ background: #E8EDEB; border: none; border-right: 1px solid {LINE}; }}
+#aboutSide {{ background: {HEAD}; border: none; border-right: 1px solid {LINE}; }}
 #aboutTopics {{ background: transparent; border: none; outline: none; font-size: 14px; }}
 #aboutTopics::item {{ color: {MUTED}; padding: 10px 12px 10px 14px; border-left: 4px solid transparent; }}
 #aboutTopics::item:hover {{ color: {TEXT}; background: {PRIMARY_SOFT}; }}
@@ -64,24 +75,24 @@ QGroupBox QLabel {{ font-weight: 400; }}
 
 QPushButton {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 5px; padding: 6px 14px; }}
 QPushButton:hover {{ border-color: {PRIMARY}; background: {PRIMARY_SOFT}; }}
-QPushButton:disabled {{ color: #9AA7A3; background: #ECEFEE; }}
+QPushButton:disabled {{ color: {DIM}; background: {FAINT}; }}
 QPushButton[primary="true"] {{ background: {PRIMARY}; color: white; border-color: {PRIMARY}; font-weight: 600; }}
 QPushButton[primary="true"]:hover {{ background: {PRIMARY_DARK}; }}
-QPushButton[primary="true"]:disabled {{ background: #9DB8B0; border-color: #9DB8B0; color: white; }}
+QPushButton[primary="true"]:disabled {{ background: {PRIMARY_OFF}; border-color: {PRIMARY_OFF}; color: white; }}
 
 QLineEdit, QComboBox, QSpinBox, QPlainTextEdit, QTextEdit {{ background: {PANEL}; border: 1px solid {LINE};
     border-radius: 4px; padding: 4px 6px; selection-background-color: {PRIMARY}; selection-color: white; }}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border-color: {PRIMARY}; }}
 
-QTreeWidget, QTableWidget {{ background: {PANEL}; alternate-background-color: #F7F9F8; border: 1px solid {LINE};
-    gridline-color: #E4E9E7; selection-background-color: {PRIMARY_SOFT}; selection-color: {TEXT}; }}
-QHeaderView::section {{ background: #E8EDEB; color: {PRIMARY_DARK}; font-weight: 600; padding: 6px 8px;
+QTreeWidget, QTableWidget {{ background: {PANEL}; alternate-background-color: {ALT}; border: 1px solid {LINE};
+    gridline-color: {GRID}; selection-background-color: {PRIMARY_SOFT}; selection-color: {TEXT}; }}
+QHeaderView::section {{ background: {HEAD}; color: {PRIMARY_DARK}; font-weight: 600; padding: 6px 8px;
     border: none; border-right: 1px solid {LINE}; border-bottom: 1px solid {LINE}; }}
 QProgressBar {{ border: 1px solid {LINE}; border-radius: 4px; background: {PANEL}; text-align: center; height: 18px; }}
 QProgressBar::chunk {{ background: {PRIMARY}; border-radius: 3px; }}
 #help {{ background: {PANEL}; border: none; padding: 18px 40px; }}
 #caption {{ color: {MUTED}; padding: 2px 2px 4px 2px; }}
-#next {{ background: {PRIMARY_SOFT}; border: 1px solid {LINE}; border-left: 4px solid {PRIMARY}; border-radius: 4px; }}
+#next {{ background: {PRIMARY_SOFT}; border: 1px solid {BOX_LINE}; border-radius: 4px; }}
 #next QLabel {{ background: transparent; }}
 #outcome {{ border: 1px solid {LINE}; border-left: 6px solid {PRIMARY}; border-radius: 4px; background: {PANEL}; }}
 #outcome[kind="done"] {{ background: #E3F3E8; border-color: #9CCDAE; border-left-color: #2E8B57; }}
@@ -105,9 +116,9 @@ p.pic, td.pic {{ line-height: 100%; }}
 .hint {{ color: {MUTED}; font-size: 12px; }}
 p.note {{ background-color: {PRIMARY_SOFT}; padding: 10px; }}
 a {{ color: {PRIMARY}; }}
-code {{ background-color: #ECEFEE; }}
+code {{ background-color: {FAINT}; }}
 table.grid {{ border: 1px solid {LINE}; border-collapse: collapse; margin-top: 6px; margin-bottom: 10px; }}
-table.grid th {{ background-color: #E8EDEB; color: {PRIMARY_DARK}; text-align: left; border: 1px solid {LINE}; }}
+table.grid th {{ background-color: {HEAD}; color: {PRIMARY_DARK}; text-align: left; border: 1px solid {LINE}; }}
 table.grid td {{ border: 1px solid {LINE}; }}
 """
 
@@ -118,7 +129,7 @@ h1 {{ color: {PRIMARY_DARK}; font-size: 22px; margin-top: 0px; margin-bottom: 12
 h3 {{ color: {PRIMARY}; font-size: 14px; margin-top: 14px; margin-bottom: 3px; }}
 p {{ line-height: 135%; margin-top: 0px; margin-bottom: 0px; }}
 td.lead {{ background-color: {PRIMARY_SOFT}; border-left: 4px solid {PRIMARY}; font-size: 14px; }}
-td.path {{ background-color: #ECEFEE; border: 1px solid {LINE}; font-family: Consolas, Menlo, monospace; }}
+td.path {{ background-color: {FAINT}; border: 1px solid {LINE}; font-family: Consolas, Menlo, monospace; }}
 a {{ color: {PRIMARY}; }}
 """
 
@@ -126,10 +137,10 @@ a {{ color: {PRIMARY}; }}
 def apply(app) -> None:
     app.setStyle("Fusion")            # same look on every platform; tabs can be left-aligned
     pal = QPalette()
-    for role, col in ((QPalette.Window, BG), (QPalette.Base, PANEL), (QPalette.AlternateBase, "#F7F9F8"),
+    for role, col in ((QPalette.Window, BG), (QPalette.Base, PANEL), (QPalette.AlternateBase, ALT),
                       (QPalette.Text, TEXT), (QPalette.WindowText, TEXT), (QPalette.ButtonText, TEXT),
                       (QPalette.Button, PANEL), (QPalette.Highlight, PRIMARY), (QPalette.HighlightedText, "#FFFFFF"),
-                      (QPalette.PlaceholderText, "#9AA7A3"), (QPalette.ToolTipBase, PANEL), (QPalette.ToolTipText, TEXT)):
+                      (QPalette.PlaceholderText, DIM), (QPalette.ToolTipBase, PANEL), (QPalette.ToolTipText, TEXT)):
         pal.setColor(role, QColor(col))
     app.setPalette(pal)               # fixed light palette: readable also when the OS is in dark mode
     app.setStyleSheet(QSS)

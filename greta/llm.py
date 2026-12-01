@@ -363,9 +363,20 @@ def list_models(llm: dict) -> list[str]:
         raise LLMError(f"{type(e).__name__}: {e}") from e
 
 
-def test_connection(settings: dict) -> str:
-    """Round-trip a tiny prompt. Returns a human-readable result or raises."""
-    t0 = time.time()
-    raw = _complete(settings, "extract", "Reply with the JSON object {\"ok\": true}.",
-                    "ping", 50)
-    return f"OK in {time.time() - t0:.1f}s — model replied: {raw.strip()[:80]}"
+def test_connection(settings: dict) -> list[float]:
+    """Ask each of the two models for a tiny answer: the one that reads the documents, then
+    the one that judges and summarises (once, when they are the same model). → the seconds each
+    took, in that order. Raises with the name of the model that did not answer."""
+    took, asked = [], set()
+    for role in ("extract", "reason"):
+        model = model_for(settings, role)
+        if model in asked:
+            continue
+        asked.add(model)
+        t0 = time.time()
+        try:
+            _complete(settings, role, "Reply with the JSON object {\"ok\": true}.", "ping", 50)
+        except Exception as e:
+            raise LLMError(f"{model}: {e}" if model else str(e)) from e
+        took.append(time.time() - t0)
+    return took

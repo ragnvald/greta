@@ -11,17 +11,18 @@ import time
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QFile, QFileSystemWatcher, QObject, QRect, QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import (QAction, QColor, QDesktopServices, QFont, QFontDatabase, QIcon, QMovie, QPainter, QPixmap,
-                           QTextCursor, QTextDocument)
+from PySide6.QtCore import (QEvent, QFile, QFileSystemWatcher, QMimeData, QObject, QRect, QSize, Qt, QThread, QTimer, QUrl,
+                            Signal)
+from PySide6.QtGui import (QAction, QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QIcon, QKeySequence, QMovie,
+                           QPainter, QPixmap, QTextCursor, QTextDocument)
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
-    QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget,
-    QTextBrowser, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+    QMenu, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget,
+    QTextBrowser, QTextEdit, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import (ABOUT, CONTACT, COPYRIGHT, SOURCE, __version__, config, db as dbm, demo, instructions, lang, llm, pdf_text,
-               pipeline, report, search, theme, wording)
+from . import (ABOUT, CONTACT, COPYRIGHT, SOURCE, __version__, activity, config, db as dbm, demo, icon_art, instructions,
+               lang, llm, pdf_text, pipeline, report, search, theme, wording)
 
 STATUS_COLOR = {"missing": "#C0392B", "partial": "#B58900", "covered": "#2E8B57"}
 esc = html.escape          # everything that comes from a document is escaped before it meets rich text
@@ -32,6 +33,12 @@ def move_to_trash(path: Path) -> bool:
     """To the Trash or the Recycle Bin, from where the user can take the file back."""
     ok = QFile.moveToTrash(str(path))                  # (done, where it went) or just done, by PySide's version
     return bool(ok[0] if isinstance(ok, tuple) else ok)
+
+
+class LogLines(QObject):
+    """A line of the log on its way to the window that shows it. `activity.note` may be called
+    from the thread of a run; a signal carries the line over to the thread of the window."""
+    line = Signal(str)
 
 
 # ------------------------------------------------------------------ worker
@@ -362,17 +369,65 @@ class Wrapped(QLabel):
             self.updateGeometry()             # another width, another number of lines
 
 
+def logo(side: int) -> QLabel:
+    """GRETA's own logo, `side` wide and high, for a place in the window: the icon of the app,
+    drawn from the same code (`icon_art`), sharp on a dense screen too."""
+    screen = QApplication.primaryScreen()
+    ratio = screen.devicePixelRatio() if screen is not None else 1.0
+    label = QLabel()
+    label.setPixmap(QPixmap.fromImage(icon_art.shown(side, ratio)))
+    label.setFixedSize(side, side)
+    label.setToolTip("GRETA")
+    return label
+
+
+class PageBox(QFrame):
+    """The box on the line under the tabs, the same on every tab: what the page is for,
+    as a heading and a few lines. `add` puts something to the right of the text that belongs
+    to the whole page (on Settings: the button that stores it). The lines are rich text."""
+
+    def __init__(self, head: str, *lines: str):
+        super().__init__(objectName="pageBox")
+        self.row = QHBoxLayout(self)
+        self.row.setContentsMargins(14, 10, 12, 10)
+        self.row.setSpacing(14)
+        self.col = QVBoxLayout()
+        self.col.setSpacing(2)
+        text = Wrapped("<br>".join((f"<b>{esc(head)}</b>",) + lines))
+        text.setTextFormat(Qt.RichText)
+        self.col.addWidget(text)
+        self.row.addLayout(self.col, 1)
+
+    def add(self, widget: QWidget):
+        """To the right of the text."""
+        self.row.addWidget(widget)
+
+    def under(self, widget: QWidget):
+        """A line of the page's own under the text (on Analysis: what is ticked)."""
+        self.col.addWidget(widget)
+
+
 _MARKS: dict[str, QIcon] = {}
 
 
 def mark(kind: str) -> QIcon:
-    """The sign before a step in the table on the Analysis tab: "done" ✓, "run" ▶, or ""
-    (an empty picture of the same size, so that the names of the steps stay in line)."""
+    """The sign before a line in the table on the Analysis tab: "done" ✓, "run" ▶, "plus"
+    and "minus" (the switch that shows and hides the steps of a part), or "" (an empty picture
+    of the same size, so that the names stay in line)."""
     if kind not in _MARKS:
         pm = QPixmap(28, 28)
         pm.setDevicePixelRatio(2)
         pm.fill(Qt.transparent)
-        if kind:
+        if kind in ("plus", "minus"):
+            p = QPainter(pm)
+            p.fillRect(2, 2, 10, 10, QColor("white"))
+            p.setPen(QColor(theme.PRIMARY_DARK))
+            p.drawRect(2, 2, 10, 10)
+            p.drawLine(4, 7, 10, 7)
+            if kind == "plus":
+                p.drawLine(7, 4, 7, 10)
+            p.end()
+        elif kind:
             p = QPainter(pm)
             f = QFont(p.font())
             f.setPixelSize(13)
@@ -437,6 +492,36 @@ class NextStep(QFrame):
         self.btn.setText(wording.GO.get(self._target, ""))
 
 
+class TickAll(QCheckBox):
+    """The box before "Document" in the head of a list: a click ticks every document, or none
+    when all were ticked. Half filled while some are ticked. It lies on the header, which has
+    no box of its own, and follows it when the list changes size."""
+
+    def __init__(self, header: QHeaderView):
+        super().__init__(header)
+        self.setTristate(True)
+        self.setToolTip(wording.TICK_ALL_TIP)
+        self.setCursor(Qt.PointingHandCursor)
+        header.installEventFilter(self)
+        self._place()
+
+    def nextCheckState(self):                    # never "some": a click says all, or none
+        self.setCheckState(Qt.Unchecked if self.checkState() == Qt.Checked else Qt.Checked)
+
+    def eventFilter(self, obj, e):
+        if e.type() in (QEvent.Resize, QEvent.Show):
+            self._place()
+        return False
+
+    def _place(self):
+        size = self.sizeHint()
+        self.setGeometry(4, max((self.parentWidget().height() - size.height()) // 2, 0), size.width(), size.height())
+
+    def show_ticked(self, listed: int, ticked: int):
+        self.setEnabled(listed > 0)
+        self.setCheckState(Qt.Unchecked if ticked == 0 else Qt.Checked if ticked == listed else Qt.PartiallyChecked)
+
+
 class DocumentsTab(QWidget):
     changed = Signal()
     reread = Signal(int)             # the user confirmed "read this law again"
@@ -448,16 +533,15 @@ class DocumentsTab(QWidget):
         self._busy = self._loading = False
         self._tips: dict[tuple, str] = {}             # how each file's pages were read (see _reading_tip)
         lay = QVBoxLayout(self)
-        about = QLabel(f"<b>What GRETA does</b><br>{ABOUT}<br>{TWO_PARTS}", objectName="about")
-        about.setWordWrap(True)
-        lay.addWidget(about)
-        how = QLabel("Tick the documents to include. Add PDFs with the buttons, by drag-and-drop, "
-                     "or by placing them in the <b>regulations</b> / <b>eia</b> folders and pressing Rescan. "
-                     "Double-click a document to browse what was extracted from it.")
+        lay.addWidget(PageBox(wording.PAGE_DOCUMENTS, ABOUT, TWO_PARTS))
+        how = QLabel(wording.DOCUMENTS_HOW)
         how.setWordWrap(True)              # a label that cannot wrap sets the smallest width of the window
         lay.addWidget(how)
         split = QSplitter()
         self.trees, self.captions, self._locked = {}, {}, []
+        self.tick_all: dict[str, TickAll] = {}       # the box in the head of each list
+        self._deeds: dict[str, list] = {}            # what can be done with one document of each list
+        self._doc_buttons: dict[str, list] = {}      # … and the buttons for it: off while no document is highlighted
         # A group-box title cannot wrap and would set the smallest width of the whole window,
         # so the title stays short and the message goes in a line that wraps.
         for kind, title, sub, folder in (
@@ -472,7 +556,11 @@ class DocumentsTab(QWidget):
             v.addWidget(head)
             tree = DropTree()
             law_list = kind == "regulation"                # a law or a guideline: the list says which
-            tree.setHeaderLabels(["Document", "Pages", "Status"] + ([wording.STANDING_COLUMN] if law_list else []))
+            tree.setHeaderLabels([wording.DOCUMENT_COLUMN, "Pages", "Status"]
+                                 + ([wording.STANDING_COLUMN] if law_list else []))
+            self.tick_all[kind] = TickAll(tree.header())
+            self.tick_all[kind].clicked.connect(
+                lambda _=False, k=kind: self.set_all(k, self.tick_all[k].checkState() == Qt.Checked))
             tree.setRootIsDecorated(False)
             tree.header().setStretchLastSection(False)
             tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
@@ -487,57 +575,54 @@ class DocumentsTab(QWidget):
             cap.setWordWrap(True)
             self.captions[kind] = cap
             v.addWidget(cap)               # a line of its own (empty for the ESIAs, so the lists stay level)
-            act = QHBoxLayout()            # what can be done with the highlighted document
-            act.addStretch()
-            v.addLayout(act)
-            row = QHBoxLayout()            # adding documents and ticking them
-            b_up = QPushButton("Upload PDFs…")
+            # One row: adding documents to the left, and to the right what can be done with the
+            # highlighted one. Ticking all is the box in the head of the list; the folders are
+            # reached through "Open working folder" at the foot of the tab.
+            row = QHBoxLayout()
+            b_up = QPushButton(wording.ADD_PDFS)
+            b_up.setToolTip(wording.ADD_PDFS_TIP)
             b_up.clicked.connect(lambda _=False, k=kind: self.upload(k))
-            b_open = QPushButton("Open folder")
-            b_open.clicked.connect(lambda _=False, f=folder: QDesktopServices.openUrl(QUrl.fromLocalFile(str(f))))
-            b_all = QPushButton("Select all")
-            b_all.clicked.connect(lambda _=False, k=kind: self.set_all(k, True))
-            b_none = QPushButton("None")
-            b_none.clicked.connect(lambda _=False, k=kind: self.set_all(k, False))
-            for b in (b_up, b_open, b_all, b_none):
-                row.addWidget(b)
+            row.addWidget(b_up)
             row.addStretch()
             self._locked.append(b_up)
-            if kind == "regulation":
-                b_again = QPushButton("Read again…")
-                b_again.setToolTip("Read the highlighted law again from the start. Rarely needed: a law is read "
-                                   "again by itself when its file changes.")
-                b_again.clicked.connect(lambda _=False: self.read_again())
+            # (label, what it says, what it does, off during a run, a button of its own). Doing it
+            # again is rarely needed and belongs to the Analysis tab: here it is found by a right-click.
+            deeds = [(wording.VIEW[kind], wording.VIEW_TIP, lambda k=kind: self.view_items(k), False, True)]
+            if law_list:
+                deeds += [(wording.STANDING_BUTTON, wording.STANDING_TIP, self.set_standing, True, True),
+                          (wording.READ_AGAIN, "Read the highlighted law again from the start. Rarely needed: a law is "
+                           "read again by itself when its file changes.", self.read_again, True, False)]
             else:
-                b_again = QPushButton(wording.ANALYSE_AGAIN)
-                b_again.setToolTip("Analyse the highlighted ESIA report again from the start, against the ticked laws. "
-                                   "Rarely needed: an ESIA is analysed again by itself when its file changes.")
-                b_again.clicked.connect(lambda _=False: self.analyse_again())
-            if kind == "regulation":
-                b_as = QPushButton(wording.STANDING_BUTTON)
-                b_as.setToolTip(wording.STANDING_TIP)
-                b_as.clicked.connect(lambda _=False: self.set_standing())
-                act.addWidget(b_as)
-                self._locked.append(b_as)
-            act.addWidget(b_again)
-            self._locked.append(b_again)
-            b_view = QPushButton("View requirements…" if kind == "regulation" else "View commitments…")
-            b_view.setToolTip("Browse what was extracted from the highlighted document (or double-click it).")
-            b_view.clicked.connect(lambda _=False, k=kind: self.view_items(k))
-            act.addWidget(b_view)
-            b_remove = QPushButton(wording.REMOVE)
-            b_remove.setToolTip(f"Remove the highlighted document: its file is moved to the {TRASH} and it is taken "
-                                "off the list. You are asked to confirm first.")
-            b_remove.clicked.connect(lambda _=False, k=kind: self.remove(k))
-            act.addWidget(b_remove)
-            self._locked.append(b_remove)
+                deeds += [(wording.ANALYSE_AGAIN, "Analyse the highlighted ESIA report again from the start, against "
+                           "the ticked laws. Rarely needed: an ESIA is analysed again by itself when its file changes.",
+                           self.analyse_again, True, False)]
+            deeds += [(wording.REMOVE, f"Remove the highlighted document: its file is moved to the {TRASH} and it is "
+                       "taken off the list. You are asked to confirm first.", lambda k=kind: self.remove(k), True, True)]
+            self._deeds[kind], self._doc_buttons[kind] = deeds, []
+            for text, tip, deed, locked, shown in deeds:
+                if not shown:
+                    continue
+                b = QPushButton(text)
+                b.setToolTip(tip)
+                b.clicked.connect(lambda _=False, d=deed: d())
+                row.addWidget(b)
+                self._doc_buttons[kind].append((b, tip, locked, deed is deeds[0][2]))     # the first shows what was read
+                if locked:
+                    self._locked.append(b)
             tree.remove_wanted.connect(lambda k=kind: self.remove(k))
+            tree.currentItemChanged.connect(lambda *_: self._highlight_changed())
+            tree.setContextMenuPolicy(Qt.CustomContextMenu)
+            tree.customContextMenuRequested.connect(lambda pos, k=kind: self._doc_menu(k, pos))
             v.addLayout(row)
             split.addWidget(box)
         lay.addWidget(split, 1)
         foot = QHBoxLayout()
-        b = QPushButton("Rescan folders")
+        # The folders are watched, so nothing has to be pressed for a new file. The button is in
+        # sight only when the lists wait for the user's yes: a file with results is gone or replaced.
+        self.b_rescan = b = QPushButton(wording.RESCAN)
+        b.setToolTip(wording.RESCAN_TIP)
         b.clicked.connect(lambda _=False: self.rescan())
+        b.hide()
         foot.addWidget(b)
         self.b_demo = QPushButton(wording.DEMO_ADD)             # in sight only while there is no document (see refresh)
         self.b_demo.setToolTip(wording.DEMO_TIP)
@@ -580,6 +665,48 @@ class DocumentsTab(QWidget):
                 b.setProperty("tip", b.toolTip())
             b.setEnabled(not busy)
             b.setToolTip("Not available while an analysis is running." if busy else b.property("tip"))
+        self._highlight_changed()
+
+    def _why_not(self, kind, locked: bool, view: bool) -> str:
+        """Why a deed cannot be done with the highlighted document now ("" = it can): no document
+        is highlighted, an analysis is running, or nothing has been read from it yet. The answer
+        is what the button says when the mouse rests on it, so it tells what to do."""
+        item = self.trees[kind].currentItem()
+        if item is None:
+            return wording.NO_DOCUMENT_TIP
+        if locked and self._busy:
+            return "Not available while an analysis is running."
+        table = "requirements" if kind == "regulation" else "commitments"
+        if view and not self.con.execute(f"SELECT 1 FROM {table} WHERE doc_id=? LIMIT 1",
+                                         (item.data(0, Qt.UserRole),)).fetchone():
+            return wording.NOT_READ[kind][1]
+        return ""
+
+    def _highlight_changed(self):
+        """The buttons for one document act on the highlighted one. A button that cannot be used
+        is off, and says why."""
+        for kind, buttons in self._doc_buttons.items():
+            for b, tip, locked, view in buttons:
+                why = self._why_not(kind, locked, view)
+                b.setEnabled(not why)
+                b.setToolTip(why or tip)
+
+    def _doc_menu(self, kind, pos):
+        """A right-click on a document: everything that can be done with that one document."""
+        tree = self.trees[kind]
+        item = tree.itemAt(pos)
+        if item is None:
+            return
+        tree.setCurrentItem(item)
+        menu = QMenu(tree)
+        menu.setToolTipsVisible(True)
+        for n, (text, tip, deed, locked, _shown) in enumerate(self._deeds[kind]):
+            why = self._why_not(kind, locked, view=n == 0)
+            act = menu.addAction(text)
+            act.setToolTip(why or tip)
+            act.setEnabled(not why)
+            act.triggered.connect(lambda _=False, d=deed: d())
+        menu.exec(tree.viewport().mapToGlobal(pos))
 
     def _current(self, kind):
         it = self.trees[kind].currentItem()
@@ -594,12 +721,7 @@ class DocumentsTab(QWidget):
             return
         table = "requirements" if kind == "regulation" else "commitments"
         if not self.con.execute(f"SELECT 1 FROM {table} WHERE doc_id=? LIMIT 1", (doc["id"],)).fetchone():
-            if kind == "regulation":
-                QMessageBox.information(self, "Not read yet", "This law has not been read yet. Tick it and press "
-                                        "“Prepare laws only” on the Analysis tab.")
-            else:
-                QMessageBox.information(self, "Not analysed yet", "Nothing has been extracted from this report yet. "
-                                        "Tick it and press “Run analysis” on the Analysis tab.")
+            QMessageBox.information(self, *wording.NOT_READ[kind])      # a double-click on the document comes here
             return
         ItemsDialog(self.con, doc, self).exec()
         self.refresh_status()
@@ -641,6 +763,7 @@ class DocumentsTab(QWidget):
             self.con.rollback()
             QMessageBox.information(self, "Busy", "GRETA is writing results right now. Try again in a moment.")
             return
+        activity.note(wording.log_standing(doc["title"], other == config.GUIDANCE))
         self.refresh_status()
         self.changed.emit()
 
@@ -694,6 +817,7 @@ class DocumentsTab(QWidget):
             dbm.remove_document(self.con, doc["id"])
         except sqlite3.OperationalError:         # the file is gone: Rescan takes the row, and asks first
             self.con.rollback()
+            self.b_rescan.show()
             QMessageBox.information(self, "Busy", "GRETA is writing results right now. Press Rescan folders in a "
                                     "moment to take the document off the list.")
             return
@@ -701,6 +825,7 @@ class DocumentsTab(QWidget):
         if self._fingerprint is not None:
             self._fingerprint = tuple(f for f in self._fingerprint if f[0] != doc["relpath"])
         self.folder_note.setText(wording.removed_note(doc["title"], there, trashed, TRASH))
+        activity.note(wording.log_removed(doc["title"]))
         self.refresh()
 
     def add_demo(self):
@@ -714,6 +839,7 @@ class DocumentsTab(QWidget):
             return
         try:
             demo.add()
+            activity.note(wording.LOG_DEMO)
         except demo.NotEmpty:
             QMessageBox.information(self, wording.DEMO_TITLE, wording.DEMO_NOT_EMPTY)
         except OSError as e:
@@ -731,6 +857,7 @@ class DocumentsTab(QWidget):
             return
         try:
             dbm.import_files(paths, kind)
+            activity.note(wording.log_added(len(paths), kind == "regulation"))
         except OSError as e:
             QMessageBox.warning(self, "Could not add the file", str(e))
         self.rescan()
@@ -743,10 +870,15 @@ class DocumentsTab(QWidget):
             if QMessageBox.question(self, "Files have changed", wording.losses_question(loss["gone"], loss["replaced"]),
                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                 self._fingerprint = dbm.folder_fingerprint()
+                self.folder_note.setText(wording.FOLDERS_GONE)
+                self.b_rescan.show()             # the lists still wait for a yes
                 self.refresh()
                 return
         self._fingerprint = dbm.folder_fingerprint()
-        self.folder_note.setText(wording.folders_note(*self._counts(dbm.scan_folders(self.con))))
+        counts = self._counts(dbm.scan_folders(self.con))
+        self.folder_note.setText(wording.folders_note(*counts))
+        activity.note(wording.log_folders(*counts))
+        self.b_rescan.hide()
         self.refresh()
 
     @staticmethod
@@ -776,9 +908,12 @@ class DocumentsTab(QWidget):
         loss = dbm.pending_losses(self.con)
         if loss["gone"] or loss["replaced"]:
             self.folder_note.setText(wording.FOLDERS_GONE)
+            self.b_rescan.show()
             return
         self._fingerprint = now
-        self.folder_note.setText(wording.folders_note(*self._counts(dbm.scan_folders(self.con))))
+        counts = self._counts(dbm.scan_folders(self.con))
+        self.folder_note.setText(wording.folders_note(*counts))
+        activity.note(wording.log_folders(*counts, by_itself=True))
         self.refresh()
 
     def refresh(self):
@@ -798,6 +933,7 @@ class DocumentsTab(QWidget):
                     tree.setCurrentItem(it)
         self._loading = False
         self.b_demo.setVisible(not dbm.documents(self.con))     # never beside documents of the user's own
+        self._highlight_changed()
         self.refresh_status()
         self.changed.emit()
 
@@ -837,9 +973,13 @@ class DocumentsTab(QWidget):
                 it.setForeground(2, QColor(theme.TEXT if done and not bad else theme.MUTED))
             if kind == "regulation":
                 self.captions[kind].setText(wording.laws_caption(tree.topLevelItemCount(), ticked, not_ready))
-            seen[kind] = (tree.topLevelItemCount(), ticked, not_ready)
+            listed = tree.topLevelItemCount()
+            self.tick_all[kind].show_ticked(listed, sum(tree.topLevelItem(i).checkState(0) == Qt.Checked
+                                                        for i in range(listed)))
+            seen[kind] = (listed, ticked, not_ready)
         self.next.show_step(wording.next_documents(*seen["regulation"], *seen["eia"][:2]))
         self._loading = was
+        self._highlight_changed()             # a law that has just been read can be looked at
 
     def _reading_tip(self, d) -> str:
         """How the pages of a document were read: scanned pages, pages left out, a law that
@@ -895,7 +1035,10 @@ class AnalysisTab(QWidget):
     reused) and analysing the ESIAs (once per report). Each step's line says what is done
     and found, what is left and how long that takes; the table is looked at afresh for
     every document of a run, so after a run it is the overview of what was done.
-    "Run analysis" does both parts; "Prepare laws only" does the first alone and needs no ESIA."""
+    The table opens as three lines, the two parts and what they come to; a click on the line
+    of a part shows its steps. "Run analysis" does both parts; "Prepare laws only" does the
+    first alone and needs no ESIA; "Read or analyse again" opens the two things that can be
+    done once more, and each asks first."""
     finished = Signal()
     running = Signal(bool)
     state = Signal(str)                  # for the window's header, seen from every tab: running, finished… ("" = neither)
@@ -910,11 +1053,15 @@ class AnalysisTab(QWidget):
         self._ethread = self._eworker = None
         self._est_pending = self._running = self._laws_only = False
         self._est: pipeline.Estimate | None = None
+        self._open: set[str] = set()         # the parts of the table whose steps are shown: "law", "esia"
+        self._bands: dict[int, str] = {}     # row of the table → the part it is the line of
         lay = QVBoxLayout(self)
-        self.sel_label = QLabel()
+        box = PageBox(wording.PAGE_ANALYSIS[0], *map(esc, wording.PAGE_ANALYSIS[1:]))
+        self.sel_label = Wrapped()                       # what is ticked: the last line of the box
         self.sel_label.setTextFormat(Qt.RichText)        # the line has no tags when nothing is ticked
-        lay.addWidget(self.sel_label)
-        box = QGroupBox(wording.STATUS_TITLE)
+        box.under(self.sel_label)
+        lay.addWidget(box)
+        self.status = box = QGroupBox(wording.STATUS_TITLE)
         v = QVBoxLayout(box)
         self.table = QTableWidget(0, 4)                 # step | done so far | still to do | estimated time
         self.table.setHorizontalHeaderLabels(wording.STATUS_COLUMNS)
@@ -927,31 +1074,32 @@ class AnalysisTab(QWidget):
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
         self.table.setIconSize(QSize(14, 14))
-        self.table.setFixedHeight(342)          # until the first estimate arrives
+        # Three lines until a part is opened: the two parts and what they come to. A click on the
+        # line of a part shows its steps, and another hides them.
+        self.table.setMouseTracking(True)
+        self.table.cellClicked.connect(self._band_clicked)
+        self.table.cellEntered.connect(self._over_cell)
+        self.table.setRowCount(3)               # until the first estimate arrives
+        self._fit_table()
         v.addWidget(self.table)
-        self.total_label = Wrapped()
+        self.total_label = Wrapped()            # what the buttons will cost (when a part is open), and warnings
+        self.total_label.hide()
         v.addWidget(self.total_label)
-        v.addWidget(Wrapped(wording.LAWS_HINT, objectName="caption"))
         lay.addWidget(box)
-        row = QHBoxLayout()
-        self.laws_again = QCheckBox(wording.LAWS_AGAIN)
-        self.laws_again.setToolTip("Normally leave this unticked: a law is read once, and again by itself when its file "
-                                   "changes. With it, the ticked laws are read from the start the next time you press "
-                                   "“Prepare laws only” or “Run analysis”. You are asked to confirm first.")
-        self.force = QCheckBox(wording.ESIAS_AGAIN)
-        self.force.setToolTip("Normally leave this unticked. With it, every step for the ticked ESIA reports is done "
-                              "again and the model is asked anew. The laws are not read again. It applies to the next "
-                              "“Run analysis” only.")
-        for box_ in (self.laws_again, self.force):      # doing it again is work: the table must count it
-            box_.toggled.connect(lambda _on: self._selection_changed())
-        self.make_pdf = QCheckBox("Write a PDF report for each ESIA")
-        self.make_pdf.setChecked(True)
-        row.addWidget(self.laws_again)
-        row.addWidget(self.force)
-        row.addWidget(self.make_pdf)
-        row.addStretch()
-        lay.addLayout(row)
         row = QHBoxLayout()                 # a row of its own: the window must also fit a small screen
+        # Doing it again is a deed, not a state: a button that opens the two things that can be
+        # done again. Each asks before it starts.
+        self.btn_again = QPushButton(wording.AGAIN_BUTTON)
+        self.btn_again.setToolTip(wording.AGAIN_HINT)
+        menu = QMenu(self.btn_again)
+        menu.setToolTipsVisible(True)
+        for text, tip, how in ((wording.LAWS_AGAIN, wording.LAWS_AGAIN_TIP, {"laws_only": True, "reread": True}),
+                               (wording.ESIAS_AGAIN, wording.ESIAS_AGAIN_TIP, {"force": True})):
+            act = menu.addAction(text + "…")
+            act.setToolTip(tip)
+            act.triggered.connect(lambda _=False, how=how: self.start(**how))
+        self.btn_again.setMenu(menu)
+        row.addWidget(self.btn_again)
         row.addStretch()
         self.btn_est = QPushButton("Update estimate")
         self.btn_est.clicked.connect(lambda _=False: self.update_estimate())
@@ -973,18 +1121,31 @@ class AnalysisTab(QWidget):
         self.outcome = Outcome()                # shown when a run has ended, in place of the two below
         lay.addWidget(self.outcome)
         self.step_label = QLabel("Idle")
-        self.bar = QProgressBar()
-        self.bar.setTextVisible(False)          # the line above already says 23/46
+        self.bar = QProgressBar()               # the whole run, in per cent of the time: it fills once and
+        self.bar.setRange(0, 100)               # does not start over for each document or step
+        self.bar.setTextVisible(False)          # the last line of the table and the header say the figure
         lay.addWidget(self.step_label)
         lay.addWidget(self.bar)
+        # The log (greta.activity): what the user has done and what GRETA has done, with the time.
+        # It is written wherever something happens and shown here only, the newest line last; it
+        # rolls, so the oldest lines leave the window (they stay in the file).
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
+        self.log.setLineWrapMode(QPlainTextEdit.NoWrap)       # one event, one line
+        self.log.setMaximumBlockCount(1000)
+        self.log.setToolTip(wording.LOG_TIP)
         self.log.setMinimumHeight(44)           # gives way first when the window is short
+        self.log.setPlainText("\n".join(activity.tail()))
+        self.log.verticalScrollBar().setValue(self.log.verticalScrollBar().maximum())
+        self._lines = LogLines(self)            # a line may come from the thread of a run: it crosses over as a signal
+        self._lines.line.connect(self.log.appendPlainText, Qt.QueuedConnection)    # in the order they were written, whichever thread wrote them
+        activity.listen(self._lines.line.emit)
         lay.addWidget(self.log, 1)
         self.next = NextStep()
         lay.addWidget(self.next)
         self._est_current = False               # is self._est the estimate for what is ticked now?
         self._step, self._t0 = None, 0.0
+        self._count = pipeline.CallCount()      # the calls answered for the document in progress, over the rounds of its step
         docs.changed.connect(self._selection_changed)
         self._est_timer = QTimer(singleShot=True, interval=600)
         self._est_timer.timeout.connect(self.update_estimate)
@@ -1003,7 +1164,7 @@ class AnalysisTab(QWidget):
     def _selection_changed(self):
         laws, ready, esias, bad = self._counts()
         self.sel_label.setText(wording.selection_line(laws, ready, esias, bad))
-        self.total_label.setText("Estimate out of date…")
+        self._updating()
         self._est_current = False
         self._update_buttons(laws > ready)
         self._update_next()
@@ -1019,8 +1180,9 @@ class AnalysisTab(QWidget):
         if laws_to_read is None:
             laws, ready, _e, _b = self._counts()
             laws_to_read = laws > ready
-        self.btn_prepare.setEnabled(not self._running and (laws_to_read or self.laws_again.isChecked()))
+        self.btn_prepare.setEnabled(not self._running and laws_to_read)
         self.btn_run.setEnabled(not self._running)
+        self.btn_again.setEnabled(not self._running)
         self.btn_cancel.setEnabled(self._running)
 
     # ------------------------------------------------------------------ estimate
@@ -1029,23 +1191,49 @@ class AnalysisTab(QWidget):
             self._est_pending = True      # one at a time; re-run when it returns
             return
         r, e = self.docs.selected("regulation"), self.docs.selected("eia")
-        # What is done from the start is asked of the model anew: by the run that is going on,
-        # or by the next one when an "again" box is ticked. Stored answers are then not "kept".
+        # What the run that is going on does from the start is asked of the model anew: stored
+        # answers are then not "kept", and the table counts the work.
         on = self._running and self.worker is not None
-        again = (pipeline.steps_again(self.worker.force, self.worker.laws_only, self.worker.reread_laws) if on else
-                 pipeline.steps_again(self.force.isChecked(), reread_laws=self.laws_again.isChecked()))
-        self.total_label.setText("Calculating… (reads every selected PDF the first time)")
+        again = pipeline.steps_again(self.worker.force, self.worker.laws_only, self.worker.reread_laws) if on else set()
+        self._updating()
         self._ethread = QThread()
         self._eworker = EstimateWorker(r, e, again, on)
         self._asked_again = set(again) if on else set()
         self._eworker.moveToThread(self._ethread)
         self._ethread.started.connect(self._eworker.run)
         self._eworker.ready.connect(self._show_estimate)
-        self._eworker.failed.connect(lambda m: self.total_label.setText(f"Estimate failed: {esc(m)}"))
+        self._eworker.failed.connect(self._estimate_failed)
         for sig in (self._eworker.ready, self._eworker.failed):
             sig.connect(self._ethread.quit)
         self._ethread.finished.connect(self._estimate_finished)
         self._ethread.start()
+
+    def _updating(self, on: bool = True):
+        """Said after the title of the table, where it moves nothing, while the table is worked out."""
+        self.status.setTitle(wording.STATUS_TITLE + (f" · {wording.STATUS_UPDATING}" if on else ""))
+
+    def _estimate_failed(self, message: str):
+        self._updating(False)
+        self.total_label.setText(f"Estimate failed: {esc(message)}")
+        self.total_label.show()
+
+    def _fit_table(self):
+        """Every row in sight and nothing more: the table is as tall as its lines."""
+        t = self.table
+        t.setFixedHeight(t.horizontalHeader().height() + t.verticalHeader().length() + 2 * t.frameWidth() + 2)
+
+    def _band_clicked(self, row: int, _col: int):
+        """A click on the line of a part shows its steps, or hides them."""
+        kind = self._bands.get(row)
+        if kind:
+            self._open ^= {kind}
+            self._render_estimate()
+
+    def _over_cell(self, row: int, _col: int):
+        if row in self._bands:
+            self.table.viewport().setCursor(Qt.PointingHandCursor)
+        else:
+            self.table.viewport().unsetCursor()
 
     def _estimate_finished(self):
         if self._est_pending:
@@ -1087,33 +1275,42 @@ class AnalysisTab(QWidget):
         percent = round(100 * gone / (gone + secs)) if self._running and gone + secs > 0 else None
         total = wording.total_state(calls, any(s.approx and left[s.step][0] for s in est.steps),
                                     kept_only=any(work.values()), percent=percent)
-        rows = ([band("law", wording.LAW_BAND, wording.law_band_state(est.laws_total, est.laws_ready), pipeline.LAW_STEPS)]
-                + [steps[k] for k in pipeline.LAW_STEPS if k in steps]
-                + [band("esia", wording.ESIA_BAND, wording.esia_band_state(est.esias_total, est.esias_todo), pipeline.ESIA_STEPS)]
-                + [steps[k] for k in pipeline.ESIA_STEPS if k in steps]
-                + [band("all", wording.TOTAL_BAND, total, pipeline.STEPS)])
+        rows, self._bands = [], {}
+        for kind, title, state, keys in (
+                ("law", wording.LAW_BAND, wording.law_band_state(est.laws_total, est.laws_ready), pipeline.LAW_STEPS),
+                ("esia", wording.ESIA_BAND, wording.esia_band_state(est.esias_total, est.esias_todo), pipeline.ESIA_STEPS)):
+            if kind not in self._open and r is not None and r["step"] in keys:
+                state = wording.band_now(state, pipeline.STEP_LABELS[r["step"]])     # the steps are hidden: name the one running
+            self._bands[len(rows)] = kind
+            rows.append(band(kind, title, state, keys))
+            if kind in self._open:
+                rows += [steps[k] for k in keys if k in steps]
+        rows.append(band("all", wording.TOTAL_BAND, total, pipeline.STEPS))
         self.table.clearSpans()
         self.table.clearContents()
         self.table.setRowCount(len(rows))
-        self.table.setFixedHeight(self.table.horizontalHeader().height() + self.table.verticalHeader().length()
-                                  + 2 * self.table.frameWidth() + 2)          # every row visible, no scrolling
+        self._fit_table()                    # every row visible, no scrolling
         for i, s in enumerate(rows):
             tips, sign, live = [""] * 4, None, False
-            if isinstance(s, tuple):         # a band: title | state (two columns) | subtotal
-                _kind, title, state, time_ = s
+            if isinstance(s, tuple):         # a part: title | state (two columns) | subtotal
+                kind, title, state, time_ = s
                 vals = [title, state, "", time_]
                 self.table.setSpan(i, 1, 1, 2)
+                sign = "" if kind == "all" else "minus" if kind in self._open else "plus"
+                if kind != "all":
+                    tips[0] = f"{title}\n{wording.BAND_HIDE if kind in self._open else wording.BAND_SHOW}"
             else:                            # a step: what is done and found | what is left | how long that takes
                 n, t = left[s.step]
                 live = r is not None and r["step"] == s.step
                 done, tips[1] = wording.step_done(s.step, s.done, s.of, s.found)
                 if live:                     # the step that is running: how far the document in progress has come
-                    done = wording.step_running(s.done, s.of, s.step in pipeline.LAW_STEPS, r["done"], r["total"])
+                    done = wording.step_running(s.done, s.of, s.step in pipeline.LAW_STEPS, r["done"], r["total"],
+                                                s.step in pipeline.SEVERAL_ROUNDS)
                     todo, tips[2] = wording.step_left(n, 0, s.approx)
                 else:
                     todo, tips[2] = wording.step_left(s.calls, s.cached, s.approx)
                 sign = "run" if live else "done" if s.of and s.done == s.of and not s.calls else ""
-                vals = [" " + pipeline.STEP_LABELS[s.step], done, todo,
+                vals = ["     " + pipeline.STEP_LABELS[s.step], done, todo,
                         wording.step_time(fmt(t) if t >= 1 else "", n if live else s.calls, s.approx)]
             for j, val in enumerate(vals):
                 it = QTableWidgetItem(val)
@@ -1128,26 +1325,39 @@ class AnalysisTab(QWidget):
                     it.setBackground(QColor(theme.PRIMARY_SOFT))
                     it.setForeground(QColor(theme.PRIMARY_DARK))
                 self.table.setItem(i, j, it)
-        txt = wording.first_sentence(est.laws_total, est.laws_ready, est.esias_total, est.esias_todo,
-                                     fmt(est.law_seconds), fmt(est.esia_seconds), fmt(est.seconds))
-        if est.seconds:                      # how the times were arrived at: only when there are times
-            txt += " " + wording.rest_of_estimate(est.measured)
-        for note in wording.again_notes(self.laws_again.isChecked(), self.force.isChecked(), est.laws_total, est.esias_total):
-            txt += "<br>" + esc(note)
+        # Under the table: what the buttons will cost, in words, for the one who has opened a part
+        # to see the steps; the three lines say the same in figures. Warnings are always shown.
+        # While a run goes on the cost of the buttons is left out: no button can be pressed, and its
+        # figures are those of the last look at the whole, which the table has counted down since
+        # (the sentence said "5 min" under a table that said "4 min").
+        notes = []
+        if self._open:
+            txt = "" if self._running else wording.first_sentence(
+                est.laws_total, est.laws_ready, est.esias_total, est.esias_todo,
+                fmt(est.law_seconds), fmt(est.esia_seconds), fmt(est.seconds))
+            if est.seconds:                  # how the times were arrived at: only when there are times
+                txt = (txt + " " + wording.rest_of_estimate(est.measured)).strip()
+            if txt:
+                notes.append(txt)
         if est.warnings:
-            txt += "<br><span style='color:#B58900'>" + "<br>".join("⚠ " + esc(w) for w in est.warnings) + "</span>"
-        self.total_label.setText(txt)
+            notes.append("<span style='color:#B58900'>" + "<br>".join("⚠ " + esc(w) for w in est.warnings) + "</span>")
+        self.total_label.setText("<br>".join(notes))
+        self.total_label.setVisible(bool(notes))
+        self._updating(not self._est_current)
         if percent is not None:
+            self.bar.setValue(percent)           # the same figure in the bar, in the last line and in the header
             self.state.emit(f"▶  Analysis running · {percent} % done")
 
     # ----------------------------------------------------------------------- run
-    def start(self, laws_only: bool = False, only_law: int | None = None, only_esia: int | None = None):
+    def start(self, laws_only: bool = False, only_law: int | None = None, only_esia: int | None = None,
+              reread: bool = False, force: bool = False):
         """Run analysis (both parts), Prepare laws only, read one law again (`only_law`), or analyse
-        one ESIA again against the ticked laws (`only_esia`)."""
+        one ESIA again against the ticked laws (`only_esia`). From “Read or analyse again”: the
+        ticked laws read from the start (`reread`, with `laws_only`), or every step for the ticked
+        ESIA reports done again (`force`); both ask first."""
         if self._running:
             return
-        r, e, force = self.docs.selected("regulation"), self.docs.selected("eia"), self.force.isChecked()
-        reread = self.laws_again.isChecked()
+        r, e = self.docs.selected("regulation"), self.docs.selected("eia")
         if only_law is not None:               # "Read again…" on the Documents tab: confirmed there
             r, e, laws_only, force, reread = [only_law], [], True, False, True
         elif only_esia is not None:            # "Analyse again…" on the Documents tab: confirmed there
@@ -1168,19 +1378,22 @@ class AnalysisTab(QWidget):
             return
         if reread and only_law is None and not self._confirm_reread(r):
             return
-        self.laws_again.setChecked(False)      # a deliberate choice for this run only: it must not stick
-        if force:                              # the same for the ESIAs, when this run is the one that does it
-            self.force.setChecked(False)
-        self.log.clear()
+        if force and only_esia is None and QMessageBox.question(
+                self, wording.ESIAS_AGAIN, wording.reanalyse_ticked_question(len(e), len(r)),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        activity.note(wording.log_started(laws_only, len(r), len(e), reread, force), activity.STARTED)
         self._laws_only = laws_only
         self._thread = QThread()
-        self.worker = Worker(r, e, force, self.make_pdf.isChecked(), laws_only, reread)
+        # whether each report is written as a PDF at the end is a setting (Settings, under the report)
+        self.worker = Worker(r, e, force, config.load_settings()["report"]["pdf_after_run"], laws_only, reread)
         self.worker.moveToThread(self._thread)
         self._thread.started.connect(self.worker.run)
         self.worker.progress.connect(self._progress)
-        self.worker.log.connect(self.log.appendPlainText)
+        self.worker.log.connect(lambda message: activity.note(message))     # what the run tells of goes into the log
         self.worker.done.connect(self._done)
         self._step = self._run = None
+        self._count = pipeline.CallCount()
         self._run_t0 = time.time()
         self.outcome.hide()
         for w in (self.step_label, self.bar):
@@ -1209,28 +1422,34 @@ class AnalysisTab(QWidget):
             self.worker.cancel.set()
             self.btn_cancel.setEnabled(False)
             self.step_label.setText("Cancelling after the current model call…")
+            activity.note(wording.LOG_CANCEL)
 
     def _progress(self, step, done, total, label):
+        # A step may ask about one document in several rounds, each counting from nought. The
+        # table counts the document's calls over all of them; the line above the bar says which
+        # round it is and how far that one has come.
+        another, answered, of = self._count.take(step, label, done, total)
         new = (step, label) != self._step
         if new:
             self._step, self._t0 = (step, label), time.time()
+        if another:
             self.docs.refresh_status()         # laws turn "Ready" one by one while a long run goes on
             self._est_timer.start()            # … and the table above is worked out again for this document
         # Between two such looks the table counts down by itself with every call that comes back.
-        self._run = {"step": step, "done": done, "total": total, "at": None if new or self._run is None else self._run["at"]}
+        self._run = {"step": step, "done": answered, "total": of,
+                     "at": None if another or self._run is None else self._run["at"]}
         if new or done >= total or time.time() - self._drawn > 0.25:      # stored answers come back by the hundred
             self._render_estimate()
         eta = ""
-        if done and total > done:
-            eta = f" — about {pipeline.fmt_duration((time.time() - self._t0) / done * (total - done))} left for this document"
+        if done and total > done:               # of a round, where the document has several: not of the document
+            eta = (f" — about {pipeline.fmt_duration((time.time() - self._t0) / done * (total - done))} left"
+                   + ("" if step in pipeline.SEVERAL_ROUNDS else " for this document"))
         part = "Preparing the laws" if step in pipeline.LAW_STEPS else "Analysing the ESIAs"
         text = f"{part} · {pipeline.STEP_LABELS.get(step, step)} · {label}: {done}/{total}{eta}"
         if step == "scans":                     # before either part: a model reads the scanned pages
             text = f"{pipeline.STEP_LABELS[step]} · {label}: {done}/{total} pages{eta}"
         if not (self.worker and self.worker.cancel.is_set()):
-            self.step_label.setText(text)
-        self.bar.setMaximum(max(total, 1))
-        self.bar.setValue(done)
+            self.step_label.setText(text)          # the bar is the whole run: `_render_estimate` moves it
 
     def _done(self, err, outcome):
         self._thread.quit()
@@ -1248,8 +1467,8 @@ class AnalysisTab(QWidget):
             x.hide()
         self.state.emit(f"{Outcome.SIGN.get(outcome, '')}  {head}")
         QApplication.alert(self.window())                    # the Dock icon asks for attention if GRETA is in the background
+        activity.note(rest, activity.ERROR if err else "")      # how long it took and what came of it
         if err:
-            self.log.appendPlainText("STOPPED: " + err)
             QMessageBox.warning(self, "Analysis stopped", err)
         self.docs.refresh_status()
         self.finished.emit()
@@ -1257,11 +1476,26 @@ class AnalysisTab(QWidget):
 
 
 # ----------------------------------------------------------------- results
+def rows_for_clipboard(headings: list[str], rows: list[list[str]]) -> tuple[str, str]:
+    """Rows of a table as they are put on the clipboard, in two forms at once: plain text with
+    a tab between the cells and one line to a row, and an HTML table. What receives them takes
+    the one it can use: a spreadsheet or a word processor makes a table, a plain editor gets text."""
+    flat = lambda cell: " ".join(str(cell).split())               # a line break or a tab inside a cell would break the row
+    lines = ["\t".join(map(flat, row)) for row in [headings] + rows]
+    cells = lambda row, tag: "".join(f"<{tag}>{esc(str(c)).replace(chr(10), '<br>')}</{tag}>" for c in row)
+    table = ("<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\"><thead><tr>" + cells(headings, "th") + "</tr></thead><tbody>"
+             + "".join(f"<tr>{cells(row, 'td')}</tr>" for row in rows) + "</tbody></table>")
+    return "\n".join(lines), table
+
+
 class ResultsTab(QWidget):
     def __init__(self, con):
         super().__init__()
         self.con = con
         lay = QVBoxLayout(self)
+        copy_key = QKeySequence(QKeySequence.Copy).toString(QKeySequence.NativeText)
+        lay.addWidget(PageBox(wording.PAGE_RESULTS[0], esc(wording.PAGE_RESULTS[1]),
+                              esc(wording.PAGE_RESULTS[2] + " " + wording.copy_hint(copy_key))))
         top = QHBoxLayout()
         top.addWidget(QLabel("ESIA:"))
         self.combo = QComboBox()
@@ -1289,11 +1523,39 @@ class ResultsTab(QWidget):
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setWordWrap(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)     # several rows: Ctrl or Shift and a click
+        # Rows can be taken along: the copy key, or a right-click on the table.
+        for text, key, deed in ((wording.COPY_ROWS, QKeySequence.Copy, lambda: self.copy_rows()),
+                                (wording.COPY_ALL_ROWS, None, lambda: self.copy_rows(every=True)),
+                                (wording.SELECT_ALL_ROWS, QKeySequence.SelectAll, self.table.selectAll)):
+            act = QAction(text, self.table)
+            if key is not None:
+                act.setShortcut(QKeySequence(key))
+                act.setShortcutContext(Qt.WidgetShortcut)
+            act.triggered.connect(lambda _=False, d=deed: d())
+            self.table.addAction(act)
+        self.table.setContextMenuPolicy(Qt.ActionsContextMenu)
         h = self.table.horizontalHeader()
-        for i, w in enumerate((90, 70, 105, 265, 140, 260, 240)):
+        for i, w in enumerate((90, 70, 122, 255, 140, 255, 240)):      # the third holds its heading on Windows too
             h.resizeSection(i, w)
         lay.addWidget(self.table, 1)
         self.refresh_list()
+
+    def copy_rows(self, every: bool = False):
+        """The highlighted rows (or all of them) to the clipboard, with the headings, as a table
+        and as plain text."""
+        t = self.table
+        chosen = range(t.rowCount()) if every else sorted({i.row() for i in t.selectedIndexes()})
+        if not chosen:
+            return
+        text = lambda r, c: t.item(r, c).text() if t.item(r, c) is not None else ""
+        headings = [t.horizontalHeaderItem(c).text() for c in range(t.columnCount())]
+        plain, table = rows_for_clipboard(headings, [[text(r, c) for c in range(t.columnCount())] for r in chosen])
+        data = QMimeData()
+        data.setText(plain)
+        data.setHtml(table)
+        QApplication.clipboard().setMimeData(data)
+        QToolTip.showText(QCursor.pos(), wording.rows_copied(len(chosen)), t)
 
     def refresh_list(self):
         cur = self.combo.currentData()
@@ -1358,8 +1620,10 @@ class ResultsTab(QWidget):
         try:
             p = fn(self.con, eid)
         except Exception as e:
+            activity.note(f"{label} report could not be written: {type(e).__name__}: {e}", activity.ERROR)
             QMessageBox.warning(self, "Export failed", f"{type(e).__name__}: {e}")
             return
+        activity.note(wording.log_export(p.name))
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
 
     def export_pdf(self):
@@ -1381,13 +1645,23 @@ class SettingsTab(QWidget):
         super().__init__()
         s = config.load_settings()
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
+        # The box under the tabs holds the one button that stores the page. It is not part of the
+        # page that scrolls, so the button is in sight wherever the user is.
+        box = PageBox(wording.PAGE_SETTINGS[0], *map(esc, wording.PAGE_SETTINGS[1:]))
+        self.saved_note = QLabel(objectName="boxSub")        # "Saved at 14:02." after a save
+        sv = QPushButton(wording.SETTINGS_SAVE)
+        sv.setProperty("primary", True)
+        sv.clicked.connect(self.save)
+        box.add(self.saved_note)
+        box.add(sv)
+        outer.setContentsMargins(-1, -1, -1, 0)              # the box stands where the other tabs have theirs
+        outer.addWidget(box)
         scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
         outer.addWidget(scroll)
         page = QWidget()
         scroll.setWidget(page)
         lay = QVBoxLayout(page)
-        lay.setContentsMargins(24, 20, 24, 20)
+        lay.setContentsMargins(0, 0, 0, 20)                  # in line with the box above
         lay.setSpacing(18)
 
         def roomy(form):      # macOS keeps fields at their size hint unless told otherwise
@@ -1443,8 +1717,10 @@ class SettingsTab(QWidget):
         row = QHBoxLayout()
         b1 = QPushButton("Fetch model list")
         b1.clicked.connect(self.fetch_models)
-        b2 = QPushButton("Test connection")
+        self.b_test = b2 = QPushButton(wording.TEST_CONNECTION)      # off until both models are chosen
         b2.clicked.connect(self.test)
+        for box in (self.m_extract, self.m_reason):
+            box.currentTextChanged.connect(self._models_changed)
         row.addWidget(b1)
         row.addWidget(b2)
         row.addStretch()
@@ -1508,9 +1784,8 @@ class SettingsTab(QWidget):
         self.reader_hint = QLabel()
         self.reader_hint.setWordWrap(True)
         f3.addRow(self.reader_hint)
-        lay.addWidget(sc)
 
-        o = QGroupBox("Organisation (used in the report)")
+        o = QGroupBox(wording.REPORT_BOX)
         f2 = QFormLayout(o)
         roomy(f2)
         org = s["org"]
@@ -1537,20 +1812,30 @@ class SettingsTab(QWidget):
         lr.setSpacing(12)
         lr.addWidget(self.preview)
         lr.addWidget(self.logo_note, 1)
-        lr.addWidget(bl)
-        lr.addWidget(self.b_no_logo)
+        lb = QHBoxLayout()                 # the two buttons on a line of their own: the box is half the width of the page
+        lb.addWidget(bl)
+        lb.addWidget(self.b_no_logo)
+        lb.addStretch()
         for lbl, w in (("Institution", self.org_name), ("Department / unit", self.org_dept), ("Country", self.org_country),
                        ("Reviewed by", self.prepared_by), ("Report footer text", self.footer)):
             f2.addRow(lbl, w)
         f2.addRow("Logo", lr)
-        lay.addWidget(o)
-        sv = QPushButton("Save settings")
-        sv.setProperty("primary", True)
-        sv.clicked.connect(self.save)
-        lay.addWidget(sv, 0, Qt.AlignLeft)
+        f2.addRow("", lb)
+        self.pdf_each = QCheckBox(wording.PDF_EACH)       # a choice for every run, so it is kept here
+        self.pdf_each.setToolTip(wording.PDF_EACH_TIP)
+        self.pdf_each.setChecked(s["report"]["pdf_after_run"])
+        f2.addRow("PDF", self.pdf_each)
+        # Side by side, as the model and its instructions above: a few short fields do not need
+        # the whole width of the page.
+        pair = QHBoxLayout()
+        pair.setSpacing(18)
+        pair.addWidget(sc, 1)
+        pair.addWidget(o, 1)
+        lay.addLayout(pair)
         lay.addStretch()
         self._testing = False
         self.tested.connect(self._tested)
+        self._models_changed()
         self._logo_preview()
         self._seen_for = None            # scanned pages: the model last asked whether it reads pictures
         self.seen.connect(self._seen)
@@ -1679,11 +1964,13 @@ class SettingsTab(QWidget):
         s["org"].update(name=self.org_name.text().strip(), department=self.org_dept.text().strip(),
                         country=self.org_country.text().strip(), prepared_by=self.prepared_by.text().strip(),
                         report_footer=self.footer.text().strip())       # the logo is kept when it is chosen
+        s["report"]["pdf_after_run"] = self.pdf_each.isChecked()
         return s
 
     def save(self):
         config.save_settings(self.current())
-        self.status.setText("Settings saved.")
+        activity.note(wording.LOG_SETTINGS)
+        self.saved_note.setText(wording.settings_saved(time.strftime("%H:%M")))
         self.saved.emit()
 
     def fetch_models(self):
@@ -1707,12 +1994,13 @@ class SettingsTab(QWidget):
         if self._testing:
             return
         self._testing = True
+        self._models_changed()
         self.status.setText("Testing… (a model on your own computer can take a minute to load)")
         s = self.current()
 
         def work():
             try:
-                msg = llm.test_connection(s)
+                msg = wording.connection_ok(llm.test_connection(s))
             except Exception as e:
                 msg = f"Failed: {e}"
             self.tested.emit(msg)
@@ -1720,7 +2008,15 @@ class SettingsTab(QWidget):
 
     def _tested(self, msg):
         self._testing = False
+        self._models_changed()
         self.status.setText(msg)
+        activity.note(wording.log_connection(msg), activity.ERROR if msg.startswith("Failed") else "")
+
+    def _models_changed(self, *_):
+        """“Test connection” asks both models, so it waits until both are chosen."""
+        both = bool(self.m_extract.currentText().strip() and self.m_reason.currentText().strip())
+        self.b_test.setEnabled(both and not self._testing)
+        self.b_test.setToolTip(wording.TEST_CONNECTION_TIP if both else wording.TEST_CONNECTION_NO_MODEL)
 
 
 # -------------------------------------------------------------------- main
@@ -2089,7 +2385,8 @@ class HelpTab(QWidget):
     def __init__(self):
         super().__init__()
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setContentsMargins(-1, -1, -1, 0)                # the box stands where the other tabs have theirs
+        lay.addWidget(PageBox(wording.PAGE_HELP[0], *map(esc, wording.PAGE_HELP[1:])))
         self.view = QTextBrowser(objectName="help")
         self.view.setOpenLinks(False)                   # links are handled in _clicked
         self.view.anchorClicked.connect(self._clicked)
@@ -2199,6 +2496,8 @@ class AboutDialog(QDialog):
         band = QFrame(objectName="aboutBand")
         bl = QHBoxLayout(band)
         bl.setContentsMargins(24, 14, 24, 16)
+        bl.setSpacing(16)
+        bl.addWidget(logo(56))                        # the icon of the app, where the app says whose it is
         names = QVBoxLayout()
         names.setSpacing(0)
         names.addWidget(QLabel("GRETA", objectName="aboutName"))
@@ -2324,6 +2623,7 @@ class MainWindow(QMainWindow):
             tabs.addTab(w, name)
         self.settings.instructions_wanted.connect(self.prompts.open_)
         self.instructions.saved.connect(self.settings.show_own_wordings)
+        self.instructions.saved.connect(lambda: activity.note(wording.LOG_INSTRUCTIONS))
         self.analysis.finished.connect(self.results.refresh_list)
         self.analysis.running.connect(self.docs.set_busy)
         self.docs.reread.connect(lambda doc_id: (tabs.setCurrentWidget(self.analysis),
@@ -2345,6 +2645,8 @@ class MainWindow(QMainWindow):
         head = QWidget(objectName="header")
         hl = QHBoxLayout(head)
         hl.setContentsMargins(20, 10, 20, 10)
+        hl.addWidget(logo(26))                        # the logo before the name, in sight from every tab
+        hl.addSpacing(4)
         hl.addWidget(QLabel("GRETA", objectName="appName"))
         hl.addSpacing(12)
         hl.addWidget(QLabel("Gap and Risk Evaluation Tool for environmental Assessments", objectName="appSub"))
@@ -2429,6 +2731,7 @@ def install_excepthook():
                 f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')}\n{text}\n")
         except OSError:
             pass
+        activity.note(f"{etype.__name__}: {value} (the details are in greta-errors.log)", activity.ERROR)
         sys.__excepthook__(etype, value, tb)
         if (QApplication.instance() and threading.current_thread() is threading.main_thread()
                 and time.time() - last["t"] > 5):      # never a storm of dialogs
@@ -2444,6 +2747,9 @@ def main():
     icon = Path(getattr(sys, "_MEIPASS", "")) / "GRETA.ico"     # the Windows app (tools/build_windows.py) carries it;
     if sys.platform == "win32" and icon.is_file():              # a Mac app's windows need none
         app.setWindowIcon(QIcon(str(icon)))
+    elif not getattr(sys, "frozen", False):                     # started from its code: no file to take it from, so it is drawn
+        app.setWindowIcon(QIcon(QPixmap.fromImage(icon_art.at(256, icon_art.MAC_TILE if sys.platform == "darwin"
+                                                              else icon_art.WINDOWS_TILE))))
     theme.apply(app)
     install_excepthook()
     try:
@@ -2452,6 +2758,8 @@ def main():
         QMessageBox.critical(None, wording.NO_FOLDER_TITLE, wording.no_working_folder(
             str(config.ROOT), e.strerror or str(e), "Documents" in config.ROOT.parts))
         sys.exit(1)
+    activity.note(f"{wording.LOG_OPENED} (GRETA {__version__})")
+    app.aboutToQuit.connect(lambda: activity.note(wording.LOG_CLOSED))
     w = MainWindow()
     w.show()
     sys.exit(app.exec())

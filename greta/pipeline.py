@@ -1062,11 +1062,12 @@ class Pipeline:
                            lambda: self.step_gap(reg_ids, eia_ids)):
                     self._check()
                     fn()
-            self.log("Laws prepared — they are ready for any ESIA." if laws_only else "Analysis complete.")
+            self.log("COMPLETED: Laws prepared — they are ready for any ESIA." if laws_only else "COMPLETED: Analysis")
             return True
         except Cancelled:
             self.con.rollback()
-            self.log("Cancelled — finished documents are kept; run again to continue.")
+            self.log("CANCELLED: " + ("Preparing the laws" if laws_only else "Analysis")
+                     + " — finished documents are kept; run again to continue.")
             return False
         except BaseException:
             self.con.rollback()   # never leave a half-written document behind
@@ -1139,6 +1140,33 @@ class Estimate:
     @property
     def esia_seconds(self) -> float:     # per-ESIA phase
         return sum(s.seconds for s in self.steps if s.step in ESIA_STEPS)
+
+
+# The steps that ask the model about one document in several rounds (a first question, a second
+# look, a check of each quote, what was left out asked again). How many calls a round takes is
+# known only when the round before it has answered, so these are the steps whose figures are
+# approximate. Each round counts its own calls from nought (`_run_calls`).
+SEVERAL_ROUNDS = ("scope", "applicability", "gap")
+
+
+class CallCount:
+    """How many calls have been answered for the document in progress, over all the rounds of
+    its step. Without it the count a window shows would start over inside a step, and what is
+    left would be counted down by the last round alone."""
+
+    def __init__(self):
+        self.step, self.base, self.label, self.before, self.last = None, "", "", 0, 0
+
+    def take(self, step: str, label: str, done: int, total: int) -> tuple[bool, int, int]:
+        """One report from a run (`Pipeline.progress`). → (another step or another document,
+        calls answered for it so far, and of how many, as far as the round in progress tells)."""
+        new = step != self.step or not (label == self.base or label.startswith(self.base + " · "))
+        if new:
+            self.step, self.base, self.before = step, label, 0
+        elif label != self.label or done < self.last:        # the same document, asked about once more
+            self.before += self.last
+        self.label, self.last = label, done
+        return new, self.before + done, self.before + total
 
 
 def counted_down(left: int, seconds: float, done: int, total: int, at: int | None, whole: bool) -> tuple[int, float]:

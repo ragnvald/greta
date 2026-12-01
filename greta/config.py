@@ -109,6 +109,9 @@ DEFAULTS = {
         "prepared_by": "",
         "report_footer": "",
     },
+    # Whether a run writes each ESIA's report as a PDF when the ESIA has been analysed. Without
+    # it the findings are on the Results tab, and the report is written from there.
+    "report": {"pdf_after_run": True},
 }
 
 
@@ -153,6 +156,8 @@ def _sanitise(s: dict) -> dict:
             llm[k] = d["llm"][k]
     for k in d["org"]:
         org[k] = str(org.get(k) or "")
+    if not isinstance(s["report"].get("pdf_after_run"), bool):
+        s["report"]["pdf_after_run"] = d["report"]["pdf_after_run"]
     if s["documents"].get("language") not in lang.ALL:
         s["documents"]["language"] = lang.DEFAULT
     return s
@@ -165,7 +170,7 @@ def load_settings() -> dict:
     except (OSError, ValueError):
         user = {}
     if isinstance(user, dict):
-        for section in ("llm", "org", "documents"):
+        for section in ("llm", "org", "documents", "report"):
             if isinstance(user.get(section), dict):
                 _merge(s[section], user[section])
     _sanitise(s)

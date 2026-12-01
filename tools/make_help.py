@@ -19,7 +19,15 @@ from pathlib import Path
 
 HOME = Path(tempfile.mkdtemp(prefix="greta-help-"))
 os.environ["GRETA_HOME"] = str(HOME)
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if sys.platform == "win32":
+    # Qt's platform without a screen knows none of the fonts of a Windows computer, so the
+    # pictures would be drawn in whatever font it finds. The real platform is used instead: the
+    # windows are laid out and drawn but never put on the screen (`unseen`), and one point is
+    # one pixel whatever the screen of the computer is set to, so the pictures have the size
+    # they are given below.
+    os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "0")
+else:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from greta import config, db, gui, pdf_text, pipeline, report, theme, wording  # noqa: E402
@@ -219,6 +227,13 @@ THUMB_GUI, THUMB_PORTRAIT, THUMB_LANDSCAPE = 520, 300, 460
 FULL_PORTRAIT, FULL_LANDSCAPE = 1100, 1500
 
 
+def unseen(window):
+    """A window that is to be drawn for a picture and not shown to whoever sits at the computer."""
+    from PySide6.QtCore import Qt
+    window.setAttribute(Qt.WA_DontShowOnScreen, True)
+    return window
+
+
 def snap(widget, name):
     from PySide6.QtCore import Qt
     full = widget.grab()
@@ -230,7 +245,7 @@ def shots(con, eia):
     from PySide6.QtWidgets import QApplication, QTabWidget
     app = QApplication.instance() or QApplication([])
     theme.apply(app)
-    w = gui.MainWindow()
+    w = unseen(gui.MainWindow())
     w.resize(1250, 860)
     w.show()
 
@@ -244,6 +259,9 @@ def shots(con, eia):
     tabs, a = w.findChild(QTabWidget), w.analysis
     w.docs.kept.setText(wording.working_folder_line(DEMO_FOLDER))    # not the folder on the computer that made the pictures
     a._est_timer.stop()
+    laws = w.docs.trees["regulation"]
+    laws.setCurrentItem(laws.topLevelItem(0))        # a law that is read is highlighted: the buttons for one document are on
+    settle()
     snap(w, "gui_documents")
 
     # Analysis tab as it looks while the one law that is not ready is being read.
@@ -262,22 +280,28 @@ def shots(con, eia):
               found={"compare": 38, "general": 9, "set_aside": 44, "unclear": 4}),
             S("gap", 32, 0, 0, 32 * 11, True, done=0, of=2, found={"covered": 17, "partial": 12, "missing": 9})]))
     a._running = True
+    a._open = {"law", "esia"}                    # both parts opened, so that the picture shows the steps the guide explains
     a._run, a._run_t0 = {"step": "requirements", "done": 23, "total": 46, "at": 23}, time.time() - 5 * 60
     a._render_estimate()                         # the step that is running, and how far the whole run has come
     a._update_buttons(True)
     a._update_next()
     a.step_label.setText("Preparing the laws · 1. Requirements from regulations · Mining and Quarrying Act 2019 (demo) (1/1): "
                          "23/46 — about 5 min left for this document")
-    a.bar.setMaximum(46)
-    a.bar.setValue(23)
-    a.log.setPlainText("Preparing the laws — 1 of 5 laws to read; the other 4 are ready and are not read again.\n"
-                       "Requirements ← Mining and Quarrying Act 2019 (demo) (46 pieces of text)")
+    # The log as greta.activity writes it: the user's doings and GRETA's, each with its time.
+    log = lambda clock, *lines: "\n".join(f"2026.03.14 {clock}  -  {x}" for x in lines)
+    a.log.setPlainText("\n".join((
+        log("13:24", "Application opened (GRETA demo)", "Folders scanned: no change"),
+        log("13:26", "1 PDF file added to the laws", "Folders scanned: 1 added"),
+        log("13:31", "STARTED: Analysis of 2 ESIA reports against 5 laws",
+            "Preparing the laws — 1 of 5 laws to read; the other 4 are ready and are not read again.",
+            "Requirements ← Mining and Quarrying Act 2019 (demo) (46 pieces of text)"))))
     tabs.setCurrentIndex(1)
     settle()
     snap(w, "gui_analysis")
 
     # … and as it looks when that run has ended.
     a._running, a._run = False, None
+    a._open = set()                              # … with the table as it opens: three lines
     a._show_estimate(pipeline.Estimate(measured=True, laws_total=5, laws_ready=5, esias_total=2, esias_todo=0, steps=[
         S("requirements", done=5, of=5, found={"n": 282}),
         S("scope", done=5, of=5, found={"n": 282, "esia": 101, "general": 27, "outside": 82, "authority": 72}),
@@ -288,9 +312,14 @@ def shots(con, eia):
     a.state.emit(f"{gui.Outcome.SIGN['done']}  Analysis finished at 14:02")
     for x in (a.step_label, a.bar):
         x.hide()
-    a.log.appendPlainText("  70 requirements\nScope ← Mining and Quarrying Act 2019 (demo): 27 of 55 are ESIA matters, 6 general or "
-                          "conditional duties\nAnalysing the ESIAs — 2 ESIA reports against 5 laws.\n…\nAnalysis complete.\n"
-                          "Report written: GAP report - Riverbend Solar Farm.pdf\nReport written: GAP report - Northgate Quarry Extension.pdf")
+    a.log.appendPlainText("\n".join((
+        log("13:36", "  70 requirements"),
+        log("13:37", "Scope ← Mining and Quarrying Act 2019 (demo): 27 of 55 are ESIA matters, 6 general or conditional duties",
+            "Analysing the ESIAs — 2 ESIA reports against 5 laws."),
+        log("14:02", "COMPLETED: Analysis", "Report written: GAP report - Riverbend Solar Farm.pdf",
+            "Report written: GAP report - Northgate Quarry Extension.pdf",
+            "It took 31 min. 2 ESIA reports were analysed against 5 laws. A PDF report was written for each. "
+            "The findings are on the Results tab."))))
     a._update_buttons()
     a.btn_prepare.setEnabled(False)              # the demo database still holds the fifth law as unread
     top = a.sel_label.text()
@@ -309,6 +338,7 @@ def shots(con, eia):
         tabs.setCurrentIndex(i)
         settle()
         snap(w, f"gui_{name}")
+    unseen(w.prompts)
     w.prompts.resize(1150, 780)                      # the window Settings opens: the instruction for the
     w.prompts.open_()                                # comparison, in the standard wording
     w.instructions.select("gap")
@@ -324,7 +354,7 @@ def shots(con, eia):
                                                              ["river", "wetland", "stream", "water bod", "catchment",
                                                               "hydrolog", "baseline"]))).lastrowid
     con.commit()
-    dlg = gui.ItemsDialog(con, doc, w)
+    dlg = unseen(gui.ItemsDialog(con, doc, w))
     dlg.resize(1280, 720)
     dlg.show()
     dlg.table.selectRow(next(i for i, r in enumerate(dlg.shown) if r["id"] == added))

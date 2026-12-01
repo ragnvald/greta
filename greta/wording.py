@@ -116,6 +116,16 @@ def esia_band_state(total: int, todo: int) -> str:
 # One line per step: what is done and what it gave, what is left, how long that takes.
 # After a run nothing is left; the "done" column is then all the table has to say.
 STATUS_TITLE = "Status and time estimate"
+STATUS_UPDATING = "updating…"                # after the title while the table is being worked out
+# The table opens as three lines: the two parts and what they come to. The steps of a part are
+# shown when its line is clicked, and hidden when it is clicked again.
+BAND_SHOW = "Click to show the steps."
+BAND_HIDE = "Click to hide the steps."
+
+
+def band_now(state: str, step: str) -> str:
+    """The line of a part whose steps are hidden, while one of them is running."""
+    return f"{state} · now: {step}"
 STATUS_COLUMNS = ["Step", "Done so far", "Still to do", "Estimated time"]
 _LAW_STEPS = ("requirements", "scope")
 
@@ -185,10 +195,13 @@ KEPT, MOMENT = "reuse kept answers", "a moment"
 TOTAL_BAND = "In all · both parts"
 
 
-def step_running(done: int, of: int, laws: bool, call: int, calls: int) -> str:
+def step_running(done: int, of: int, laws: bool, call: int, calls: int, rounds: bool = False) -> str:
     """The "Done so far" cell of the step that is running: the documents finished, and how
-    far the one in progress has come."""
+    far the one in progress has come. `rounds`: the step asks in several rounds, so how many
+    calls the document takes is not known; then only what is answered is said, and it only grows."""
     docs = ("law" if laws else "report") + ("" if of == 1 else "s")
+    if rounds:
+        return f"{done} of {of} {docs} · in progress: {_counted(call, 'model call')} answered"
     return f"{done} of {of} {docs} · in progress: {call} of {_counted(calls, 'model call')}"
 
 
@@ -201,6 +214,49 @@ def total_state(calls: int, approx: bool = False, kept_only: bool = False, perce
     if calls > 0:
         return left
     return KEPT if kept_only else "nothing left to do"
+
+
+# ------------------------------------------------- the log (greta.activity): what the user did
+# Short, and said the same way every time, so that the log can be read down its left edge.
+LOG_OPENED, LOG_CLOSED = "Application opened", "Application closed"
+LOG_SETTINGS, LOG_INSTRUCTIONS, LOG_DEMO = "Settings saved", "Instructions changed", "Demonstration documents added"
+LOG_CANCEL = "Cancel pressed: the run stops after the model call in progress"
+LOG_TIP = ("The log: what you have done and what GRETA has done, with the time. It is kept in the file log.txt in the "
+           "data folder of the working folder.")
+
+
+def log_started(laws_only: bool, laws: int, esias: int, reread: bool = False, again: bool = False) -> str:
+    """The line that opens a run (written after `STARTED:`)."""
+    if laws_only:
+        return f"Preparing {n_laws(laws)}" + (", read again from the start" if reread else "")
+    return f"Analysis of {n_esias(esias)} against {n_laws(laws)}" + (", every step done again" if again else "")
+
+
+def log_added(n: int, law_list: bool) -> str:
+    return f"{_counted(n, 'PDF file')} added to the {'laws' if law_list else 'ESIA reports'}"
+
+
+def log_folders(added: int, changed: int, renamed: int, removed: int, by_itself: bool = False) -> str:
+    """After the two folders were looked through: by the user's doing, or because files changed in them."""
+    parts = [f"{n} {what}" for n, what in ((added, "added"), (changed, "replaced"), (renamed, "renamed"),
+                                           (removed, "removed")) if n]
+    return ("Files changed in the folders: " if by_itself else "Folders scanned: ") + (", ".join(parts) or "no change")
+
+
+def log_removed(title: str) -> str:
+    return f"Document removed: {title}"
+
+
+def log_standing(title: str, guideline: bool) -> str:
+    return f"{title} is now read as a {'guideline or standard' if guideline else 'law'}"
+
+
+def log_connection(answer: str) -> str:
+    return f"Connection test: {answer}"
+
+
+def log_export(name: str) -> str:
+    return f"Report written: {name}"
 
 
 def run_outcome(outcome: str, at: str, took: str, laws: int, esias: int, reports: int | None = None,
@@ -288,13 +344,13 @@ GO = {"documents": "←  Documents", "analysis": "Analysis  →", "results": "Re
 def next_documents(laws: int, laws_ticked: int, not_ready: int, esias: int, esias_ticked: int) -> tuple[str, str]:
     """`laws`/`esias` = how many are in the lists; `not_ready` = ticked laws that are still to be read."""
     if laws == 0:
-        return ("Add the laws the ESIA is to be checked against, as PDFs: “Upload PDFs…”, or drag the files into "
+        return ("Add the laws the ESIA is to be checked against, as PDFs: “Add PDFs…”, or drag the files into "
                 "the list on the left."), ""
     if laws_ticked == 0:
         return "Tick the laws the ESIA is to be checked against.", ""
     meanwhile = (" The ticked laws can be prepared on the Analysis tab in the meantime." if not_ready else "")
     if esias == 0:
-        return ("Add the ESIA report as a PDF: “Upload PDFs…”, or drag the file into the list on the right."
+        return ("Add the ESIA report as a PDF: “Add PDFs…”, or drag the file into the list on the right."
                 + meanwhile), "analysis" if not_ready else ""
     if esias_ticked == 0:
         return "Tick the ESIA report to analyse." + meanwhile, "analysis" if not_ready else ""
@@ -326,24 +382,21 @@ def next_analysis(laws: int, ready: int, esias: int, todo: int | None, running: 
 
 
 # ---------------------------------------------------------------- Analysis tab: doing it again
+# Doing it again is something the user does, so it is a button, not a box to tick: the button
+# opens a list of the two things that can be done again, and each asks before it starts.
+AGAIN_BUTTON = "Read or analyse again"
 LAWS_AGAIN = "Read the ticked laws again"
 ESIAS_AGAIN = "Analyse the ticked ESIAs again"
-LAWS_HINT = ("A law you add or replace is noticed by itself and appears above as “to read”. "
-             "To read laws again that are already ready, tick “" + LAWS_AGAIN + "”.")
-
-
-def again_notes(laws_again: bool, esias_again: bool, laws: int, esias: int) -> list[str]:
-    """Lines shown under the table while an "again" box is ticked. The table counts that
-    work in: the model is asked anew, so nothing of it is "kept"."""
-    out = []
-    if laws_again and laws:
-        out.append(f"“{LAWS_AGAIN}” is ticked: {n_laws(laws)} will be read from the start, which takes about as long as the "
-                   f"first time, and every ESIA analysed against {'it' if laws == 1 else 'them'} must then be analysed again. "
-                   f"The table above counts that in for the ticked ESIA reports.")
-    if esias_again and esias:
-        out.append(f"“{ESIAS_AGAIN}” is ticked: every step for {n_esias(esias)} will be done again and the model asked anew. "
-                   f"The table above counts that in.")
-    return out
+AGAIN_HINT = ("Rarely needed. A law or an ESIA report you add or replace is noticed by itself and shows as work to do "
+              "in the table. Use this to have documents that are already done gone through once more, with the model "
+              "asked anew.")
+LAWS_AGAIN_TIP = "Reads the ticked laws from the start, and stops there. You are asked to confirm first."
+ESIAS_AGAIN_TIP = ("Does every step for the ticked ESIA reports again. The laws are not read again. You are asked to "
+                   "confirm first.")
+REPORT_BOX = "The report (your organisation, and the PDF)"       # the box on Settings
+PDF_EACH = "Write a PDF report for each ESIA when it has been analysed"
+PDF_EACH_TIP = ("When an ESIA has been analysed, its report is written as a PDF in the reports folder. Without the tick "
+                "you can still write the report from the Results tab.")
 
 
 def reread_question(laws: int, esias_affected: int) -> str:
@@ -355,6 +408,18 @@ def reread_question(laws: int, esias_affected: int) -> str:
         text += f"• {n_esias(esias_affected)} analysed against {them} must be analysed again afterwards.\n"
     return text + ("• It takes about as long as the first reading.\n\n"
                    "This is rarely needed: a law is read again by itself when its file changes.")
+
+
+def reanalyse_ticked_question(esias: int, laws: int) -> str:
+    """Asked before the ticked ESIA reports are analysed again, from the Analysis tab."""
+    one = esias == 1
+    return (f"Analyse {n_esias(esias)} again from the start?\n\n"
+            f"• Every step is done again and the model is asked anew: what was found in the {'report' if one else 'reports'} "
+            f"earlier is replaced by what is found this time.\n"
+            f"• {'It is' if one else 'They are'} compared with the {n_laws(laws)} ticked on the Documents tab. The laws are "
+            f"not read again; a ticked law that has not been read yet is read first.\n"
+            f"• It takes about as long as the first analysis.\n\n"
+            f"This is rarely needed: an ESIA is analysed again by itself when its file changes.")
 
 
 ANALYSE_AGAIN = "Analyse again…"         # the button for one ESIA report on the Documents tab
@@ -371,6 +436,32 @@ def reanalyse_question(laws: int) -> str:
             "This is rarely needed: an ESIA is analysed again by itself when its file changes.")
 
 
+# ---------------------------------------------------------------- Documents tab: the buttons
+# One row under each list: adding documents to the left, and to the right what can be done with
+# the document that is highlighted. A right-click on a document offers the same and, in addition,
+# doing it again, which is rarely needed and has its place on the Analysis tab.
+DOCUMENTS_HOW = ("Tick the documents to include. Add PDFs with the button under a list, or drag them into it. "
+                 "Double-click a document to see what was read from it; right-click it for everything that can be "
+                 "done with it.")
+DOCUMENT_COLUMN = "       Document"       # room before it for the box that ticks every document
+TICK_ALL_TIP = "Tick every document in the list, or none."
+ADD_PDFS = "Add PDFs…"
+ADD_PDFS_TIP = ("Choose PDF files. GRETA takes a copy into its working folder; the files you choose stay where they "
+                "are. You can also drag PDF files into the list.")
+VIEW = {"regulation": "View requirements…", "eia": "View commitments…"}
+VIEW_TIP = "See what was read from the highlighted document. A double-click on the document does the same."
+READ_AGAIN = "Read again…"               # for one law, in the list a right-click on it opens
+RESCAN = "Rescan folders"                # in sight only when the lists wait for the user's yes
+RESCAN_TIP = ("Looks through the two folders again and updates the lists. You are asked before anything GRETA has "
+              "results for is taken off.")
+NO_DOCUMENT_TIP = "Click a document in the list first."
+# Nothing has been read from the highlighted document yet: the button that shows it is off, and
+# says what to do. (title of the message a double-click gives, what to do)
+NOT_READ = {"regulation": ("Not read yet", "This law has not been read yet. Tick it and press “Prepare laws only” on "
+                           "the Analysis tab."),
+            "eia": ("Not analysed yet", "Nothing has been read from this report yet. Tick it and press “Run analysis” "
+                    "on the Analysis tab.")}
+
 REMOVE = "Remove…"                      # the button under each list on the Documents tab
 REMOVE_TITLE = "Remove the document"
 REMOVE_RUNNING = "A document cannot be removed while an analysis is running. Wait until it has finished."
@@ -385,7 +476,7 @@ def remove_question(title: str, kind: str, there: bool, read: bool, used: int, t
     something has been read from it; `used` = ESIA reports with results that rest on this law."""
     law = kind == "regulation"
     what, folder = ("law", "regulations") if law else ("ESIA report", "eia")
-    points = [f"The file is moved from GRETA's {folder} folder to the {trash}. If you added it with “Upload PDFs…” "
+    points = [f"The file is moved from GRETA's {folder} folder to the {trash}. If you added it with “Add PDFs…” "
               "or by dragging it in, it is a copy: the file you took it from stays where it is." if there else
               f"The file is no longer in GRETA's {folder} folder; the document is taken off the list."]
     if used:
@@ -402,7 +493,7 @@ def remove_question(title: str, kind: str, there: bool, read: bool, used: int, t
 
 
 def removed_note(title: str, there: bool, trashed: bool, trash: str) -> str:
-    """The line beside Rescan after a document was removed."""
+    """The line under the lists after a document was removed."""
     if not there:
         return f"“{title}” was removed from the list."
     return f"“{title}” was removed. " + (f"The file is in the {trash}." if trashed else "The file was deleted.")
@@ -1167,6 +1258,66 @@ def instruction_reset_done(key: str | None) -> str:
 
 def instruction_unsaved_question(key: str) -> str:
     return f"You have changed “{instruction_name(key)}” without saving. Save the changes?"
+
+
+# ------------------------------------------------------------------ the box under the tabs
+# Every tab opens with the same box on the line under the tabs (`gui.PageBox`): a heading and
+# a few lines on what the page is for and what can be done on it. On Settings it also holds the
+# button that stores the page, and stays in place while the page below is scrolled.
+PAGE_DOCUMENTS = "What GRETA does"       # its lines are `greta.ABOUT` and the two parts, as before
+# On Analysis the box is kept to one line and the line of what is ticked: the tab is the tallest, and
+# every line here adds to the smallest height the window can have.
+PAGE_ANALYSIS = ("Run the analysis",
+                 "GRETA first prepares the ticked laws, then analyses each ticked ESIA against them. The table shows "
+                 "what is done, what is left and how long it is expected to take.")
+PAGE_RESULTS = ("Read the findings",
+                "The findings for one ESIA at a time: each requirement, where it comes from, what the report says, "
+                "and whether it is covered, partial or missing.",
+                "Choose the report and a status to look at. “Export PDF” and “Export Word” write the full report.")
+# Rows of the table of findings can be taken along: chosen, copied, and put down elsewhere as a
+# table (a word processor, a spreadsheet, a mail) or as plain text.
+COPY_ROWS, COPY_ALL_ROWS, SELECT_ALL_ROWS = "Copy", "Copy all rows", "Select all rows"
+
+
+def copy_hint(key: str) -> str:
+    """Said in the box under the tabs. `key` is what copies on this computer ("Ctrl+C")."""
+    return (f"Select one or more rows and copy them with {key} or a right-click; they can be pasted elsewhere as a "
+            f"table or as text.")
+
+
+def rows_copied(n: int) -> str:
+    return f"{_counted(n, 'row')} copied, with the headings."
+
+
+PAGE_SETTINGS = ("Set GRETA up",
+                 "Here you choose the language of the documents, the language model and what it is told, how scanned "
+                 "pages are read, and what the report says about your organisation.",
+                 "Your changes are stored when you press “Save settings”. Only the logo and the instructions are "
+                 "stored at once.")
+PAGE_HELP = ("The user guide",
+             "How GRETA works, tab by tab, with what to do before the first run and how to read a report.",
+             "Click a picture to enlarge it. The licences and the source code are under “About”, at the top right of "
+             "the window.")
+SETTINGS_SAVE = "Save settings"
+
+
+TEST_CONNECTION = "Test connection"
+TEST_CONNECTION_TIP = "Asks the two models for a short answer, and says whether they gave one."
+TEST_CONNECTION_NO_MODEL = ("Choose a model for reading and a model for judging first. “Fetch model list” shows the "
+                            "models the service has.")
+
+
+def connection_ok(seconds: list[float]) -> str:
+    """What is said when the models answered the test: one figure when the two are the same model."""
+    if len(seconds) == 1:
+        return f"OK. The model answered in {seconds[0]:.1f} s."
+    return (f"OK. Both models answered: the one that reads in {seconds[0]:.1f} s, the one that judges in "
+            f"{seconds[1]:.1f} s.")
+
+
+def settings_saved(clock: str) -> str:
+    """What the strip says after a save. The time shows which save it was, also after later changes."""
+    return f"Saved at {clock}."
 
 
 # ------------------------------------------------------------------ the language of the documents

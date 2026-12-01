@@ -23,8 +23,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 3. **Analysis**: two parts. *Preparing the laws* is done once per law and reused for every ESIA; *analysing the ESIAs*
    is done per report. "Run analysis" does both, "Prepare laws only" does the first alone (no ESIA needed).
    Check the time estimate first. Progress is kept; cancel and resume any time. Nothing that is done is done twice
-   unless you ask for it: on the Documents tab "Read again…" reads one law from the start and "Analyse again…"
-   analyses one ESIA from the start, and two tick boxes on the Analysis tab do the same for all ticked documents.
+   unless you ask for it: a right-click on a document on the Documents tab offers "Read again…" for one law and
+   "Analyse again…" for one ESIA, and "Read or analyse again" on the Analysis tab does the same for all ticked documents.
 4. **Results**: review findings; export PDF or Word. PDFs are also written to `reports/`.
 
 **To try GRETA** there are demonstration documents about Atlantia, an island state that does not exist: six laws and
