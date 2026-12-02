@@ -14,7 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import (QEvent, QFile, QFileSystemWatcher, QMimeData, QObject, QRect, QSize, Qt, QThread, QTimer, QUrl,
                             Signal)
 from PySide6.QtGui import (QAction, QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QIcon, QKeySequence, QMovie,
-                           QPainter, QPixmap, QTextCursor, QTextDocument)
+                           QPainter, QPen, QPixmap, QTextCursor, QTextDocument)
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
@@ -410,10 +410,38 @@ class PageBox(QFrame):
 _MARKS: dict[str, QIcon] = {}
 
 
+SPIN_FRAMES = 12                                    # the turns of the wheel before a running step
+
+
+def spinner(frame: int) -> QIcon:
+    """The wheel before the step that is running: a pale ring with a green arc that turns.
+    A wheel, not an arrow: an arrow before a line reads as something to click and open."""
+    key = f"spin{frame % SPIN_FRAMES}"
+    if key not in _MARKS:
+        pm = QPixmap(28, 28)
+        pm.setDevicePixelRatio(2)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        ring = QRect(2, 2, 10, 10)
+        pen = QPen(QColor(theme.LINE), 2)
+        p.setPen(pen)
+        p.drawEllipse(ring)
+        pen.setColor(QColor(theme.PRIMARY))
+        pen.setCapStyle(Qt.RoundCap)
+        p.setPen(pen)
+        p.drawArc(ring, (90 - frame % SPIN_FRAMES * 360 // SPIN_FRAMES) * 16, -100 * 16)
+        p.end()
+        _MARKS[key] = QIcon(pm)
+    return _MARKS[key]
+
+
 def mark(kind: str) -> QIcon:
-    """The sign before a line in the table on the Analysis tab: "done" ✓, "run" ▶, "plus"
-    and "minus" (the switch that shows and hides the steps of a part), or "" (an empty picture
-    of the same size, so that the names stay in line)."""
+    """The sign before a line in the table on the Analysis tab: "done" ✓, "run" (the wheel,
+    `spinner`), "plus" and "minus" (the switch that shows and hides the steps of a part), or ""
+    (an empty picture of the same size, so that the names stay in line)."""
+    if kind == "run":
+        return spinner(0)
     if kind not in _MARKS:
         pm = QPixmap(28, 28)
         pm.setDevicePixelRatio(2)
@@ -433,8 +461,8 @@ def mark(kind: str) -> QIcon:
             f.setPixelSize(13)
             f.setBold(True)
             p.setFont(f)
-            p.setPen(QColor(STATUS_COLOR["covered"] if kind == "done" else theme.PRIMARY))
-            p.drawText(0, 0, 14, 14, Qt.AlignCenter, "✓" if kind == "done" else "▶")
+            p.setPen(QColor(STATUS_COLOR["covered"]))
+            p.drawText(0, 0, 14, 14, Qt.AlignCenter, "✓")
             p.end()
         _MARKS[kind] = QIcon(pm)
     return _MARKS[kind]
@@ -1149,6 +1177,9 @@ class AnalysisTab(QWidget):
         docs.changed.connect(self._selection_changed)
         self._est_timer = QTimer(singleShot=True, interval=600)
         self._est_timer.timeout.connect(self.update_estimate)
+        self._spin_row, self._spin_frame = None, 0   # the row of the step that is running, and the wheel's turn
+        self._spin = QTimer(self, interval=90)
+        self._spin.timeout.connect(self._turn)
         self._selection_changed()
 
     # ------------------------------------------------------------ what is ticked
@@ -1229,6 +1260,15 @@ class AnalysisTab(QWidget):
             self._open ^= {kind}
             self._render_estimate()
 
+    def _turn(self):
+        """One turn of the wheel before the step that is running; nothing else in the table is drawn anew."""
+        it = self.table.item(self._spin_row, 0) if self._spin_row is not None else None
+        if it is None:
+            self._spin.stop()
+            return
+        self._spin_frame = (self._spin_frame + 1) % SPIN_FRAMES
+        it.setIcon(spinner(self._spin_frame))
+
     def _over_cell(self, row: int, _col: int):
         if row in self._bands:
             self.table.viewport().setCursor(Qt.PointingHandCursor)
@@ -1289,6 +1329,7 @@ class AnalysisTab(QWidget):
         self.table.clearSpans()
         self.table.clearContents()
         self.table.setRowCount(len(rows))
+        self._spin_row = None
         self._fit_table()                    # every row visible, no scrolling
         for i, s in enumerate(rows):
             tips, sign, live = [""] * 4, None, False
@@ -1315,7 +1356,10 @@ class AnalysisTab(QWidget):
             for j, val in enumerate(vals):
                 it = QTableWidgetItem(val)
                 it.setToolTip(tips[j] or (val if j < 2 else ""))      # a narrow window cuts the sentence short
-                if j == 0 and sign is not None:
+                if j == 0 and sign == "run":
+                    self._spin_row = i
+                    it.setIcon(spinner(self._spin_frame))
+                elif j == 0 and sign is not None:
                     it.setIcon(mark(sign))
                 if isinstance(s, tuple) or live:
                     f = it.font()
@@ -1325,6 +1369,10 @@ class AnalysisTab(QWidget):
                     it.setBackground(QColor(theme.PRIMARY_SOFT))
                     it.setForeground(QColor(theme.PRIMARY_DARK))
                 self.table.setItem(i, j, it)
+        if self._spin_row is None:
+            self._spin.stop()
+        elif not self._spin.isActive():
+            self._spin.start()
         # Under the table: what the buttons will cost, in words, for the one who has opened a part
         # to see the steps; the three lines say the same in figures. Warnings are always shown.
         # While a run goes on the cost of the buttons is left out: no button can be pressed, and its
