@@ -483,6 +483,18 @@ class Pipeline:
             esia = [r for r in reqs if scope[r["key"]] == "esia"]
             generic, missed2 = self._ask("scope", esia, extract.SCOPE_BATCH, instructions.current("general"),
                                          extract.scope_prompt, extract.parse_general, label)
+            # What the model left out twice is asked once more, one requirement to a question. What
+            # is still left is compared with the report, to be safe: a law must become ready in one
+            # run, for a model at temperature 0 answers the same question the same way every time.
+            if missed:
+                more, missed = self._ask("scope", missed, 1, instructions.current("scope"),
+                                         extract.scope_prompt, extract.parse_scope, label)
+                first.update(more)
+            if missed2:
+                more, missed2 = self._ask("scope", missed2, 1, instructions.current("general"),
+                                          extract.scope_prompt, extract.parse_general, label)
+                generic.update(more)
+            unsorted = {r["key"] for r in missed}
             failed = len(missed) + len(missed2)
             # the second part rests on this one: sorting again sorts that again too
             self.con.execute("DELETE FROM step_state WHERE doc_id=? AND step='method'", (doc["id"],))
@@ -493,16 +505,17 @@ class Pipeline:
                                      ("general" if generic.get(k) else first[k][0], first[k][1], r["id"]))
                 elif generic.get(k):
                     self.con.execute("UPDATE requirements SET scope='general' WHERE id=?", (r["id"],))
-            if not failed:
-                self.con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)",
-                                 (doc["id"], "scope", sig))
+                elif k in unsorted:              # not sorted: compared with the report, to be safe
+                    self.con.execute("UPDATE requirements SET scope='esia', scope_reason=? WHERE id=?",
+                                     (wording.UNSORTED_REASON, r["id"]))
+            self.con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)",
+                             (doc["id"], "scope", sig))
             self.con.commit()
             n = {k: self.con.execute("SELECT COUNT(*) FROM requirements WHERE doc_id=? AND addressee!='authority' AND scope=?",
                                      (doc["id"], k)).fetchone()[0] for k in ("esia", "general")}
             self.log(f"Scope ← {doc['title']}: {n['esia']} of {len(reqs)} are ESIA matters, {n['general']} general or conditional duties"
-                     + (f"; {failed} not classified — run again" if failed else ""))
-            if not failed:
-                self._sort_methods(doc, label)
+                     + (f"; {wording.not_sorted(failed)}" if failed else ""))
+            self._sort_methods(doc, label)
 
     def method_inputs(self, doc):
         """The requirements whose way of comparison is decided, and the mark of that work."""
@@ -524,6 +537,10 @@ class Pipeline:
             return
         answers, missed = self._ask("scope", [r for r in reqs if not r["method_own"]], search.METHOD_BATCH,
                                     instructions.current("method"), search.method_prompt, search.parse_method, label)
+        if missed:                              # once more, one to a question; what is left is compared with commitments
+            more, missed = self._ask("scope", missed, 1, instructions.current("method"), search.method_prompt,
+                                     search.parse_method, label)
+            answers.update(more)
         method = {r["key"]: (r["method"] if r["method_own"] else answers.get(r["key"])) for r in reqs}
         look = [r for r in reqs if method[r["key"]] == search.REPORT]
         terms, missed2 = self._search_words([r for r in look if not r["terms_own"]], label)
@@ -539,12 +556,11 @@ class Pipeline:
             if m == search.REPORT and r["scope"] == "general":
                 # what the report must contain is never a general duty that no report answers
                 self.con.execute("UPDATE requirements SET scope='esia' WHERE id=?", (r["id"],))
-        if not failed:
-            self.con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)",
-                             (doc["id"], "method", sig))
+        self.con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)",
+                         (doc["id"], "method", sig))
         self.con.commit()
         self.log(f"Method ← {doc['title']}: {len(look)} of {len(reqs)} ask what a report must contain and are looked "
-                 f"up in its text" + (f"; {failed} not sorted — run again" if failed else "")
+                 f"up in its text" + (f"; {wording.method_not_sorted(failed)}" if failed else "")
                  + (f"; no search words for {len(missed2)}, which are searched by their own words" if missed2 else ""))
 
     def _search_words(self, reqs: list[dict], label: str) -> tuple[dict, list]:

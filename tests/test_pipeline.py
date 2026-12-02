@@ -31,10 +31,12 @@ SETTINGS["llm"].update(parallel_calls=1, models={"extract": "fake", "reason": "f
 
 class FakeModel:
     """Answers each kind of prompt the way a well-behaved model would; `skip` lists
-    ids it leaves out of its first answer (to test the follow-up question)."""
+    ids it leaves out of its first answer (to test the follow-up question), `never` ids it
+    leaves out of every answer (a model at temperature 0 that does the same every time)."""
 
     def __init__(self):
         self.calls, self.skip, self.hook, self.fresh, self.users, self.systems = [], set(), None, [], [], {}
+        self.never = set()
 
     KINDS = {"requirements": "req", "guidance": "guide", "commitments": "commit", "scope": "scope", "general": "general", "facts": "facts",
              "profile": "profile", "summary": "summary", "laws": "law", "applicability": "applic", "gap": "gap",
@@ -52,7 +54,8 @@ class FakeModel:
         if self.hook:
             self.hook(kind)
         rows = re.findall(r"^([rcL]\d+) \| (.*)$", user, re.M)
-        drop = lambda ids: [i for i in ids if not (i[0] in self.skip and not self.skip.discard(i[0]))]
+        drop = lambda ids: [i for i in ids if i[0] not in self.never
+                            and not (i[0] in self.skip and not self.skip.discard(i[0]))]
         if kind == "req":
             return {"requirements": [
                 {"quote": s, "section": "", "requirement": s, "topic": "waste" if "waste" in s else "permits_licensing",
@@ -308,6 +311,27 @@ def test_skipped_answers_are_asked_for_again(env):
     assert scalar(con, "SELECT COUNT(*) FROM applicability WHERE eia_id=3 AND reason='not assessed'") == 0
     assert scalar(con, "SELECT COUNT(*) FROM gaps WHERE eia_id=3") == 3
     assert not report.collect(con, 3, SETTINGS)["incomplete"]
+
+
+def test_a_law_is_ready_in_one_run_although_the_model_never_sorts_some_requirements(env):
+    con, fake, _ = env
+    run(con, regs=(1,), eias=(), laws_only=True)
+    ids = [r[0] for r in con.execute("SELECT id FROM requirements WHERE doc_id=1 ORDER BY id")]
+    con.execute("DELETE FROM step_state WHERE doc_id=1 AND step IN ('scope', 'method')")
+    con.execute("UPDATE requirements SET scope=NULL, scope_reason=NULL, method=NULL WHERE doc_id=1")
+    con.commit()
+    fake.never = {f"r{ids[0]}"}                     # never sorted, never given a way of checking
+    fake.calls.clear()
+    ok, log = run(con, regs=(1,), eias=(), laws_only=True)
+    law = con.execute("SELECT * FROM documents WHERE id=1").fetchone()
+    assert ok and pipeline.Pipeline(con, SETTINGS).law_status(law) == "ready"            # not stuck as "read"
+    assert not any("run again" in line for line in log)
+    assert any("could not be sorted by the model and is compared with the report" in line for line in log)
+    row = con.execute("SELECT scope, scope_reason, method FROM requirements WHERE id=?", (ids[0],)).fetchone()
+    assert row["scope"] == "esia" and row["scope_reason"] == wording.UNSORTED_REASON      # compared, to be safe
+    assert fake.calls.count("scope") >= 3                                                  # it was asked alone too
+    fake.calls.clear()
+    assert run(con, regs=(1,), eias=(), laws_only=True)[0] and fake.calls == []            # and not asked again
 
 
 def test_reading_a_law_again_marks_earlier_results_out_of_date(env, monkeypatch):

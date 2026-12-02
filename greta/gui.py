@@ -1132,6 +1132,7 @@ class AnalysisTab(QWidget):
         self._est_pending = self._running = self._laws_only = False
         self._est: pipeline.Estimate | None = None
         self._open: set[str] = set()         # the parts of the table whose steps are shown: "law", "esia"
+        self._kept_shut: set[str] = set()    # parts folded by hand during the run that goes on: not opened by it
         self._bands: dict[int, str] = {}     # row of the table → the part it is the line of
         # The tab scrolls when the window is lower than what it holds (both parts of the table
         # open, and the lists of “What to run”): nothing is drawn over anything else. “Next step”
@@ -1424,6 +1425,8 @@ class AnalysisTab(QWidget):
         """A click on the line of a part shows its steps, or hides them."""
         kind = self._bands.get(row)
         if kind:
+            if self._running:                   # folded by hand while a run goes on: it stays so until the run ends
+                (self._kept_shut.add if kind in self._open else self._kept_shut.discard)(kind)
             self._open ^= {kind}
             self._render_estimate()
 
@@ -1630,6 +1633,7 @@ class AnalysisTab(QWidget):
         self.worker.log.connect(lambda message: activity.note(message))     # what the run tells of goes into the log
         self.worker.done.connect(self._done)
         self._step = self._run = None
+        self._kept_shut = set()                # the parts folded by hand during this run
         self._count = pipeline.CallCount()
         self._run_t0 = time.time()
         self.outcome.hide()
@@ -1671,6 +1675,11 @@ class AnalysisTab(QWidget):
         new = (step, label) != self._step
         if new:
             self._step, self._t0 = (step, label), time.time()
+            # The part the run has come to is opened, so that its step is seen with the wheel and
+            # what is left of it; unless it was folded by hand during this run.
+            part = "law" if step in pipeline.LAW_STEPS else "esia" if step in pipeline.ESIA_STEPS else None
+            if part and part not in self._kept_shut:
+                self._open.add(part)
         if another:
             self.docs.refresh_status()         # laws turn "Ready" one by one while a long run goes on
             self._fill_lists()                 # … here too
@@ -1696,6 +1705,7 @@ class AnalysisTab(QWidget):
         self._thread.wait()
         self._run = None
         self._set_running(False)
+        self._render_estimate()                 # no step is running any more: no wheel, no bold line
         w = self.worker
         usable = {d["id"] for d in dbm.documents(self.con) if not d["scanned"]}
         head, rest = wording.run_outcome(

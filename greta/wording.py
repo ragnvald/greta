@@ -247,6 +247,22 @@ STOP_TIP = ("Stops the analysis after the model call that is in progress. Everyt
             "press “Run analysis” later to go on from there.")
 STOPPING = "Stopping…"
 STOPPING_LINE = "Stopping after the model call in progress… Everything finished so far is kept."
+# A requirement the model would not sort, after it was asked alone: it is compared with the
+# report, to be safe, and the law is ready all the same (a model at temperature 0 answers the
+# same question the same way every time, so asking again in a later run would not mend it).
+UNSORTED_REASON = "Not sorted by the model; compared, to be safe."
+
+
+def not_sorted(n: int) -> str:
+    return (f"{n} could not be sorted by the model and {'is' if n == 1 else 'are'} compared with the report, to be "
+            f"safe")
+
+
+def method_not_sorted(n: int) -> str:
+    return (f"for {n} the model gave no way of checking, so {'it is' if n == 1 else 'they are'} compared with the "
+            f"commitments")
+
+
 LOG_TIP = ("The log: what you have done and what GRETA has done, with the time. It is kept in the file log.txt in the "
            "data folder of the working folder.")
 LOG_HEAD = "Log"                         # the line over the log on the Analysis tab, a switch that shows and hides it
