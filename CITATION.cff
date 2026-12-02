@@ -12,7 +12,7 @@ authors:
   - family-names: Larsen
     given-names: Ragnvald
     affiliation: Mindland Consulting
-version: 0.6.0
+version: 0.6.1
 date-released: "2026-12-02"
 license: MIT
 repository-code: "https://github.com/ragnvald/greta"

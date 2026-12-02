@@ -165,8 +165,8 @@ and needs that language's data file. If the file is missing, the Status line say
 as one language are read again when the language is changed.</p>
 <p><b>The Mac app and the Windows app come with Tesseract</b> (and read English and Norwegian with it): nothing needs installing, and Settings says
 “comes with GRETA”. The rest of this paragraph is for GRETA started from its code.
-To install Tesseract: on macOS run <code>brew install tesseract</code> in Terminal; on Windows use the installer from
-the Tesseract project (UB Mannheim build); on Linux install the package <code>tesseract-ocr</code>. Start GRETA again
+To install Tesseract: on macOS run <code>brew install tesseract</code> in Terminal; on Windows use the installer of
+the Tesseract project (<code>winget install -e --id tesseract-ocr.tesseract</code>); on Linux install the package <code>tesseract-ocr</code>. Start GRETA again
 afterwards. Without Tesseract and without a model that reads pictures GRETA works as before, scanned pages are skipped,
 and the report says which.</p>
 <p>A document that is scanned from the first page to the last is read the same way, page by page. Expect more misread
@@ -641,6 +641,13 @@ fail to show the matter. The model is asked a second time about each such quote,
 about half the time and passed over most weak quotes. <b>Missing</b> means that the passages found did not hold it; the pages looked at are given in
 the column “ESIA says”, and the matter can stand elsewhere. A general conclusion about the project has been read as an
 assessment of something particular, such as the effects together with other projects.</p>
+<a name="unseen"></a>
+<p><b>Text that cannot be seen.</b> A PDF can hold text that nobody sees who looks at the page: white on white,
+switched off, covered by something, cut off, or too small to read. GRETA reads it like any other text, and a quotation of it is
+found in the document. GRETA therefore looks at every page and says where there is such text: before a run, in the log,
+on the Results tab and on the second page of the report. A finding that quotes it is marked <b>quote not visible</b>,
+and the page of the quotation says “not visible on the page”. Open the report on that page and ask why the words are
+there: it can be innocent, as when the lower rows of a pasted table are cut away and their words stay in the file. The text layer under a scanned page is not counted, as long as it lies over the picture it belongs to.</p>
 <p><b>Severity</b> — <b>high</b>: a permit or licence the project needs is not committed to, or there is a risk of serious
 or irreversible harm. <b>Medium</b>: a normal substantive duty. <b>Low</b>: a procedural matter. Read the high ones first.</p>
 <p><b>Indicative coverage</b> counts a covered requirement as 1 and a partial one as ½, divided by the number compared.
@@ -656,6 +663,10 @@ in both directions. Every finding cites a law and a page so that it can be check
 <a href="#scanned">text recognition or by a model</a>. Handwriting and poor scans are left out and listed in the
 report. A commitment or an approval that appears only on such a page is not in the analysis. A page read by a model
 can contain a word that is not on the paper, although every page is read twice; the report names those pages.</li>
+<li><b>Not every way of hiding text is recognised.</b> GRETA says where <a href="#unseen">text cannot be seen on a
+page</a>, but not where it is hidden behind or laid over a picture or a drawing that shows something else, and text
+that can be seen can still be written to mislead a model. A report from someone with an interest in the answer is read
+as that.</li>
 <li><b>The documents must be in a language GRETA has a library for:</b> English, or Norwegian (see
 <a href="#language">Language of the documents</a>). Norwegian is new and has been tried on little material. All
 documents of a run must be in the one language chosen; a law in one language cannot be compared with a report in

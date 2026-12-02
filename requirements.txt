@@ -1,3 +1,6 @@
+# What GRETA is built on. The versions are in constraints.txt.
+-c constraints.txt
+
 PySide6
 PyMuPDF
 httpx

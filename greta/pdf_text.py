@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unicodedata
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -67,6 +68,7 @@ MODEL_MIN_AGREE = 0.95
 UNREAD = "[?]"           # stands where the two readings have different words
 QUOTE_RULES = 2          # bump when locate_quote accepts or rejects differently: stored items are checked again
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)       # Windows: no console window per page
+_PDF_LOCK = threading.RLock()       # PyMuPDF is not thread-safe, and the window and a run both open files
 
 
 @dataclass
@@ -126,7 +128,7 @@ def _layer(relpath: str, sha: str) -> tuple[list[str], list[str]]:
         pass                                        # no file yet, or a half-written one: read the PDF
     pages, kinds = [], []
     try:
-        with fitz.open(ROOT / relpath) as pdf:
+        with _PDF_LOCK, fitz.open(ROOT / relpath) as pdf:
             if pdf.needs_pass:
                 return [], []
             for page in pdf:
@@ -145,6 +147,127 @@ def _layer(relpath: str, sha: str) -> tuple[list[str], list[str]]:
     except OSError:
         pass
     return pages, kinds
+
+
+# ---------------------------------------------------------- text that cannot be seen
+# A PDF can hold text that nobody sees who looks at the page: white on white, switched off,
+# under a box, cut off, too small to read. GRETA reads it like any other and its quote check finds it,
+# so who writes a report could put words in it that its reader never meets (tried 2026-12-02:
+# white, switched-off and half-point text were all read, and accepted as quotations). It is not
+# taken out: the text layer of a scanned page is rightly switched-off text. It is found, and said.
+UNSEEN_VERSION = 1       # bump when what counts as unseen changes: files are looked at again
+UNSEEN_PT = 2.0          # type smaller than this cannot be read on the page
+UNSEEN_FAINT = 24        # shades of grey, of 255: where nothing differs by this much, nothing is seen
+UNSEEN_MIN = 20          # fewer such characters on a page are not worth a warning (a stray mark, a spacer)
+UNSEEN_PX = 4000         # the longest side of the picture a very large page is looked at in
+
+
+def _span_text(span) -> str:
+    return "".join(chr(c[0]) for c in span["chars"])
+
+
+def _stands_out(pix, samples: bytes, box) -> bool | None:
+    """Does anything stand out where `box` lies in the picture of the page? None: off the picture."""
+    inset = 0.15 * min(box.width, box.height)          # a little in from the edges: the lines above and below
+    x0, y0 = max(int(box.x0 + inset), 0), max(int(box.y0 + inset), 0)
+    x1, y1 = min(int(box.x1 - inset) + 1, pix.width), min(int(box.y1 - inset) + 1, pix.height)
+    if x0 >= x1 or y0 >= y1:
+        return None
+    low, high = 255, 0
+    for y in range(y0, y1):
+        row = samples[y * pix.stride + x0: y * pix.stride + x1]
+        low, high = min(low, min(row)), max(high, max(row))
+        if high - low >= UNSEEN_FAINT:
+            return True
+    return False
+
+
+def _unseen_on(page) -> list[str]:
+    """The pieces of text on a page that cannot be seen when the page is looked at. Seen is text
+    that is large enough to read and where something stands out in the picture of the page. Text
+    that is switched off (as in the text layer of a scanned page) is let be where something
+    stands there for it to stand for, unless that is other words that can be seen."""
+    spans = [s for s in page.get_texttrace() if _span_text(s).strip()]
+    if not spans:
+        return []
+    zoom = min(1.0, UNSEEN_PX / max(page.rect.width, page.rect.height, 1))
+    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), colorspace=fitz.csGRAY)
+    samples = pix.samples
+    to_picture = page.rotation_matrix * fitz.Matrix(zoom, zoom)
+    seen, hidden, off = [], [], []              # seen: (place, words) of painted text that can be seen
+    for s in spans:
+        box = fitz.Rect(s["bbox"])
+        there = _stands_out(pix, samples, box * to_picture)
+        if there is None:
+            continue
+        if s["size"] < UNSEEN_PT:
+            hidden.append(s)
+        elif s["type"] == 3 or s["opacity"] < 0.05:
+            off.append((s, box, there))
+        elif there:
+            seen.append((box, _norm(_span_text(s))))
+        else:
+            hidden.append(s)
+    for s, box, there in off:
+        over = " ".join(words for place, words in seen if abs(place & box) >= 0.5 * abs(box))
+        if not there or (over and _norm(_span_text(s)) not in over):
+            hidden.append(s)
+    return [_span_text(s) for s in sorted(hidden, key=lambda s: s["seqno"])]
+
+
+def unseen(relpath: str, sha: str, cancelled=lambda: False) -> dict[int, str]:
+    """{page number: the text on it that cannot be seen}, for the pages that hold enough of it to
+    be worth saying. Every page is drawn for it, so it is worked out once for a file and kept
+    beside its text. {} also for a file that cannot be read, and when the work was cancelled
+    (then nothing is kept)."""
+    cf = _text_dir() / f"{sha}.unseen{UNSEEN_VERSION}.json"
+    try:
+        return {int(n): str(t) for n, t in json.loads(cf.read_text(encoding="utf-8"))["pages"].items()}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass                                        # not looked at yet, or a half-written file
+    out: dict[int, str] = {}
+    try:
+        with _PDF_LOCK:
+            pdf = fitz.open(ROOT / relpath)
+        try:
+            if pdf.needs_pass:
+                return {}
+            for i in range(len(pdf)):
+                if cancelled():
+                    return {}
+                with _PDF_LOCK:                     # page by page: others get their turn in between
+                    try:
+                        found = _unseen_on(pdf[i])
+                    except Exception:               # a page that cannot be drawn
+                        continue
+                if sum(len("".join(t.split())) for t in found) >= UNSEEN_MIN:
+                    out[i + 1] = _clean("\n".join(found))
+        finally:
+            with _PDF_LOCK:
+                pdf.close()
+    except Exception:
+        return {}
+    try:
+        _text_dir(create=True)
+        write_text_atomic(cf, json.dumps({"pages": out}))
+    except OSError:
+        pass
+    return out
+
+
+def quotes_unseen(quote: str, page: int | None, hidden: dict[int, str]) -> bool:
+    """Does a quotation from `page` rest on text that cannot be seen there (`unseen`)? It does
+    when it stands in that text, or holds a whole line of it. A quotation may run on to the next
+    page, and one cut short with "…" is looked at piece by piece."""
+    if not page or not hidden:
+        return False
+    lines = [x for n in (page, page + 1) for x in hidden.get(n, "").split("\n") if x]
+    if not lines:
+        return False
+    text, whole = _norm(" ".join(lines)), _norm(quote or "")
+    pieces = [p for p in (_norm(x) for x in _ELLIPSIS.split(quote or "")) if len(p) >= 12]
+    return (any(p in text for p in pieces) or _fuzzy_on_page(whole, text)
+            or any(len(x) >= UNSEEN_MIN and x in whole for x in map(_norm, lines)))
 
 
 # ------------------------------------------------------------------------ OCR
@@ -451,7 +574,7 @@ def ensure_ocr(relpath: str, sha: str, cancelled=lambda: False, workers: int = 1
                 break
             pics: list[tuple[int, object]] = []
             try:
-                with fitz.open(ROOT / relpath) as pdf:           # drawing pages is not thread-safe: one at a time
+                with _PDF_LOCK, fitz.open(ROOT / relpath) as pdf:   # drawing pages is not thread-safe: one at a time
                     for i in todo[a:a + step]:
                         page = pdf[i]
                         side = max(page.rect.width, page.rect.height, 1)

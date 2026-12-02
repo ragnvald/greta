@@ -73,18 +73,19 @@ Without the window: `python -m greta.cli status | estimate | prepare | run`. The
 **As an unsigned Windows app.** On Windows, build a portable one-folder app (not an installer):
 
 ```powershell
-winget install UB-Mannheim.TesseractOCR                                                       # once
+winget install -e --id tesseract-ocr.tesseract                                                # once; 5.5.3 or newer
 py -3.14 -m venv .venv_build_win
 .\.venv_build_win\Scripts\python.exe -m pip install -r requirements_build_win.txt
 .\.venv_build_win\Scripts\python.exe tools\build_windows.py --installer
 ```
 
-The output is `dist\GRETA\GRETA.exe`; the build runs the app's self-check before reporting success. Like the Mac app
+The versions of all that is installed are fixed in `constraints.txt`. The output is `dist\GRETA\GRETA.exe`; the build runs the app's self-check before reporting success. Like the Mac app
 it carries its own Tesseract (English and Norwegian), taken from the one installed on the computer that builds it, so
-nothing has to be installed for scanned pages; `--no-tesseract` builds without it. The build stops if the language
-data of a language in GRETA's library is not installed there: the Windows installer brings English only, and
-`nor.traineddata` from <https://github.com/tesseract-ocr/tessdata_fast> goes into Tesseract's `tessdata` folder
-(on a Mac: `brew install tesseract-lang`). `--installer` also makes
+nothing has to be installed for scanned pages; `--no-tesseract` builds without it, and `--tesseract <folder>` takes the
+one in another folder. The build stops at a version older than 5.5.3, and if the language data of a language in
+GRETA's library is not there: `eng.traineddata` and `nor.traineddata` from
+<https://github.com/tesseract-ocr/tessdata_fast> go into Tesseract's `tessdata` folder (on a Mac:
+`brew install tesseract-lang`). `--installer` also makes
 `dist\GRETA-<version>-setup.exe` with Inno Setup (`winget install JRSoftware.InnoSetup`): one file to hand on, which
 installs for the user who runs it; over an earlier GRETA it says which version it found and replaces it, and a box
 that is not ticked beforehand adds the demonstration documents. Built like this the app is not signed, and Windows

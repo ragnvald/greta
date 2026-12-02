@@ -1473,3 +1473,132 @@ def test_the_log_has_one_line_with_the_time_for_what_the_user_and_greta_do(tmp_p
     assert w.log_folders(0, 0, 0, 0) == "Folders scanned: no change" and w.log_folders(2, 1, 0, 0) == "Folders scanned: 2 added, 1 replaced"
     assert w.log_folders(1, 0, 0, 0, by_itself=True) == "Files changed in the folders: 1 added"
     assert set(activity.KINDS) == {"STARTED", "COMPLETED", "CANCELLED", "ERROR", "WARNING"}
+
+
+def _hidden(page):
+    from greta import pdf_text
+    return " | ".join(pdf_text._unseen_on(page))
+
+
+def test_text_that_cannot_be_seen_on_a_page_is_found():
+    import pymupdf
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    page.draw_rect(pymupdf.Rect(60, 395, 400, 420), color=None, fill=(0.1, 0.25, 0.2))      # a dark band under a heading
+    page.insert_text((72, 90), "Ordinary text that every reader of the page can see.", fontsize=11)
+    page.insert_text((72, 130), "White words on the white paper of the page.", fontsize=11, color=(1, 1, 1))
+    page.insert_text((72, 160), "Words that are switched off on blank paper.", fontsize=11, render_mode=3)
+    page.insert_text((72, 190), "Words that are wholly transparent to the eye.", fontsize=11, fill_opacity=0)
+    page.insert_text((72, 220), "Words in type far too small for anybody to read at all.", fontsize=0.5)
+    page.insert_text((72, 250), "Words that a box of paper white was laid over.", fontsize=11)
+    page.draw_rect(pymupdf.Rect(60, 236, 400, 256), color=None, fill=(1, 1, 1))
+    page.insert_text((72, 300), "Pale grey words that can still be made out.", fontsize=11, color=(0.75, 0.75, 0.75))
+    page.insert_text((72, 412), "A white heading on a dark band is seen.", fontsize=11, color=(1, 1, 1))
+    page.insert_text((72, 460), "The proponent will build the road.", fontsize=11)
+    page.insert_text((72, 460), "Compensation is paid in full first.", fontsize=11, render_mode=3)     # other words, on top
+    page.insert_text((72, 490), "A line that is drawn twice over.", fontsize=11)
+    page.insert_text((72, 490), "A line that is drawn twice over.", fontsize=11, render_mode=3)         # the same words
+    scaled = pymupdf.Point(72, 540)
+    page.insert_text(scaled, "Small type made large by the page.", fontsize=1, morph=(scaled, pymupdf.Matrix(11, 11)))
+    said = _hidden(page)
+    for words in ("White words", "switched off", "wholly transparent", "far too small", "box of paper white", "Compensation is paid"):
+        assert words in said
+    for words in ("Ordinary text", "Pale grey", "dark band", "will build the road", "drawn twice", "made large"):
+        assert words not in said
+
+
+def test_the_text_layer_under_a_scanned_page_is_not_called_hidden():
+    import pymupdf
+    paper = pymupdf.open().new_page()
+    paper.insert_text((72, 100), "This agreement was signed by the village head.", fontsize=12)
+    picture = paper.get_pixmap(dpi=150, colorspace=pymupdf.csGRAY)
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    page.insert_image(page.rect, pixmap=picture)
+    page.insert_text((72, 100), "This agreement was signed by the village head.", fontsize=12, render_mode=3)
+    assert _hidden(page) == ""
+    page.insert_text((72, 600), "The village has waived every claim there is.", fontsize=12, render_mode=3)   # nothing under it
+    assert "waived every claim" in _hidden(page) and "agreement" not in _hidden(page)
+
+
+def test_a_turned_or_trimmed_page_is_looked_at_where_its_text_is():
+    import pymupdf
+    for change in (lambda p: p.set_rotation(90), lambda p: p.set_rotation(270),
+                   lambda p: p.set_cropbox(pymupdf.Rect(50, 60, 500, 700))):
+        pdf = pymupdf.open()
+        page = pdf.new_page()
+        page.insert_text((100, 200), "Ordinary text on a page that was changed.", fontsize=12)
+        page.insert_text((100, 400), "White words on the changed page, unseen.", fontsize=12, color=(1, 1, 1))
+        change(page)
+        said = _hidden(pymupdf.open("pdf", pdf.tobytes())[0])
+        assert "White words" in said and "Ordinary" not in said
+
+
+def test_unseen_text_is_looked_for_once_per_file_and_a_quote_of_it_is_known(tmp_path, monkeypatch):
+    import pymupdf
+    from greta import pdf_text
+    monkeypatch.setattr(pdf_text, "ROOT", tmp_path)
+    monkeypatch.setattr(pdf_text, "CACHE_DIR", tmp_path / "cache")
+    pdf = pymupdf.open()
+    pdf.new_page().insert_text((72, 90), "A page with nothing to remark on at all.", fontsize=11)
+    page = pdf.new_page()
+    page.insert_text((72, 90), "Dust is suppressed with water.", fontsize=11)
+    page.insert_text((72, 130), "The developer commits to monthly monitoring", fontsize=11, color=(1, 1, 1))
+    page.insert_text((72, 145), "of groundwater quality at every borehole.", fontsize=11, color=(1, 1, 1))
+    pdf.new_page().insert_text((72, 90), "a . b", fontsize=11, color=(1, 1, 1))        # a stray mark is not worth a word
+    pdf.save(tmp_path / "e.pdf")
+    assert pdf_text.unseen("e.pdf", "s1", cancelled=lambda: True) == {}
+    assert not list((tmp_path / "cache").rglob("*.json"))                              # nothing kept of unfinished work
+    hidden = pdf_text.unseen("e.pdf", "s1")
+    assert list(hidden) == [2] and hidden[2].startswith("The developer commits") and "Dust" not in hidden[2]
+    monkeypatch.setattr(pdf_text.fitz, "open", lambda *a: 1 / 0)
+    assert pdf_text.unseen("e.pdf", "s1") == hidden                                    # kept: the file is not opened again
+    assert pdf_text.unseen("missing.pdf", "s2") == {}
+    on = pdf_text.quotes_unseen
+    assert on("The developer commits to monthly monitoring of groundwater quality at every borehole.", 2, hidden)
+    assert on("The developer commits … at every borehole.", 2, hidden)
+    assert on("Dust is suppressed with water. The developer commits to monthly monitoring", 2, hidden)   # in part
+    assert on("The developer commits to monthly monitoring", 1, hidden)                # a quote that runs on to page 2
+    assert not on("Dust is suppressed with water.", 2, hidden)
+    assert not on("The developer commits to monthly monitoring", 5, hidden)
+    assert not on("The developer commits to monthly monitoring", None, hidden) and not on("anything at all", 2, {})
+
+
+def test_the_windows_build_takes_nothing_from_elsewhere_and_no_old_text_recognition(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import build_windows as b
+    here, away = tmp_path / "venv", tmp_path / "Git" / "mingw64" / "bin"
+    listed = ([("a.pyd", str(here / "a.pyd"), "EXTENSION"), ("guide.html", str(away / "guide.html"), "DATA"),
+               ("libssl-3-x64.dll", str(away / "libssl-3-x64.dll"), "BINARY")],)
+    found = b.foreign(listed, [here])
+    assert len(found) == 1 and found[0].startswith("libssl-3-x64.dll") and "mingw64" in found[0]
+    assert not b.foreign(listed, [here, away])
+    assert b.foreign([("x.dll", str(tmp_path / "venv-old" / "x.dll"), "BINARY")], [here])    # a name that only begins alike
+    assert "mingw64" not in b.search_path().lower() and "system32" in b.search_path().lower()
+    assert b.version_of("Tesseract v5.4.0.20240606") < b.TESSERACT_AT_LEAST <= b.version_of("Tesseract v5.5.3.20260724")
+    assert b.version_of("no number here") == ()
+    fixed = "PySide6==6.12.1\nshiboken6==6.12.1   # with it\n"
+    assert b.off_the_list(fixed, {"PySide6": "6.12.1", "shiboken6": "6.12.1", "pip": "26.1"}) == []
+    assert b.off_the_list(fixed, {"pyside6": "6.12.0", "extra": "1.0"}) == [
+        "extra 1.0 (listed: not at all)", "pyside6 6.12.0 (listed: 6.12.1)"]
+    for part, (_, _, files) in b.OCR_PARTS.items():                       # a licence text for every part carried
+        assert part == "tesseract" or any((b.OCR_LICENCES / part).iterdir()), part
+
+
+def test_every_package_greta_asks_for_has_a_fixed_version():
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    key = lambda name: name.lower().replace("_", "-")
+    lines = lambda name: [x.split("#")[0].strip() for x in (root / name).read_text(encoding="utf-8").splitlines()]
+    pins = {key(x.split("==")[0]): x.split("==")[1] for x in lines("constraints.txt") if "==" in x}
+    assert "-c constraints.txt" in lines("requirements.txt")
+    for name in ("requirements.txt", "requirements_build.txt", "requirements_build_win.txt"):
+        for line in lines(name):
+            if line and not line.startswith("-"):
+                wanted, _, version = line.partition("==")
+                assert key(wanted) in pins, f"{wanted} ({name}) has no version in constraints.txt"
+                assert not version or version == pins[key(wanted)], f"{wanted}: {name} and constraints.txt differ"
+    assert all(re.fullmatch(r"[\d.]+", v) for v in pins.values())

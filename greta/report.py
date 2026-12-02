@@ -40,6 +40,7 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
                                  r.topic, r.method_own, r.terms_own, d.title AS law, d.standing
                           FROM gaps g JOIN requirements r ON r.id=g.req_id
                           JOIN documents d ON d.id=r.doc_id WHERE g.eia_id=?""", (eia_id,)).fetchall()
+    hidden = pdf_text.unseen(doc["relpath"], doc["sha"])      # text of the ESIA that cannot be seen on its pages
     findings = []
     for r in rows:
         f = dict(r)
@@ -47,9 +48,13 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
         if f["method"] == "report":          # looked up in the report's text: the passage quoted is the evidence
             f["evidence"] = [{"quote": f["quote"], "page": f["page"], "text": ""}] if f["quote"] else []
             f["looked"] = json.loads(f["looked"] or "[]")
+        for e in f["evidence"]:
+            e["unseen"] = pdf_text.quotes_unseen(e.get("quote"), e.get("page"), hidden)
+        f["unseen"] = any(e["unseen"] for e in f["evidence"])
         f["guide"] = f["standing"] == GUIDANCE
         findings.append(f)
-    findings.sort(key=lambda f: (STATUS_ORDER[f["status"]], not f["doubt"], SEV_ORDER.get(f["severity"], 1), f["topic"]))
+    findings.sort(key=lambda f: (STATUS_ORDER[f["status"]], not (f["doubt"] or f["unseen"]),
+                                 SEV_ORDER.get(f["severity"], 1), f["topic"]))
     # What comes of a guideline or a standard is kept apart from what the laws require: it has a
     # part of its own in the report and figures of its own, and is in none of the figures for the laws.
     every, guided = findings, [f for f in findings if f["guide"]]
@@ -168,6 +173,7 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
             "unclear": unclear, "undetermined": undetermined,
             "general": list(general.values()), "n_general": n_general, "incomplete": incomplete, "funnel": funnel, "coverage": cov, "n_commitments": len(commit),
             "law_word_pages": [commit[i]["page"] for i in sorted(repeats)],
+            "unseen_pages": sorted(hidden), "n_unseen": sum(1 for f in every if f["unseen"]),
             "reading": reading, "scanned_laws": scanned_laws, "own_instructions": [k for k in instructions.ORDER if k in own],
             "settings": settings, "date": dt.date.today().isoformat(),
             "models": sorted({model_for(settings, "extract"), model_for(settings, "reason"),
@@ -195,7 +201,7 @@ def _documents(con, esia: dict, reading: dict, law_ids: list[int], idle: set[str
             advice=extract.reads_as_guidance(pages, language) if is_law and pages else None,
             looks=lang.get(looks).name if looks and looks != language.code else "", chosen=language.name,
             nothing=bool(read) and not d["scanned"] and n == 0,        # read, and nothing in it: not merely not read yet
-            idle=d["title"] in idle)
+            idle=d["title"] in idle, unseen=sorted(pdf_text.unseen(d["relpath"], d["sha"])))
 
     n = con.execute("SELECT COUNT(*) FROM commitments WHERE doc_id=?", (esia["id"],)).fetchone()[0]
     out.append({"title": esia["title"], "read_as": wording.READ_AS["eia"], "pages": wording.doc_pages(reading),
@@ -352,6 +358,9 @@ def glance_text(d: dict) -> list[str]:
     by_model = wording.model_read_note(d["reading"])
     if by_model:
         out.append(by_model + " Such a page is marked “scanned page” where a finding quotes it.")
+    unseen = wording.unseen_caveat(d.get("unseen_pages", []), d.get("n_unseen", 0))
+    if unseen:
+        out.append(unseen)
     own = wording.own_instructions_note(d.get("own_instructions") or [])
     if own:
         out.append(own)
@@ -399,7 +408,8 @@ def limits_text(d: dict) -> list[str]:
 
 def status_marks(f) -> str:
     """What stands under the status of a finding: its severity, and a mark for a doubted quote."""
-    return f["severity"] + (f"\n{wording.CHECK_QUOTE}" if f["doubt"] else "")
+    return (f["severity"] + (f"\n{wording.CHECK_QUOTE}" if f["doubt"] else "")
+            + (f"\n{wording.UNSEEN_MARK}" if f.get("unseen") else ""))
 
 
 def named(title: str, guide: bool) -> str:
@@ -517,7 +527,8 @@ def _quoted(e) -> str:
 def _ev_text(f, max_items=3, scanned=()) -> str:
     """What the ESIA says, with the page. A page whose text was read from a scan says so:
     that is where a misread word is possible, and where the reader should look."""
-    page = lambda e: f"p.{e['page']}" + (", scanned page" if e["page"] in scanned else "")
+    page = lambda e: (f"p.{e['page']}" + (", scanned page" if e["page"] in scanned else "")
+                      + (f", {wording.UNSEEN_PLACE}" if e.get("unseen") else ""))
     said = "; ".join(f"{_quoted(e)} ({page(e)})" for e in f["evidence"][:max_items])
     return said or wording.looked_on(f.get("looked") or [])
 

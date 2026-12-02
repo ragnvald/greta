@@ -328,6 +328,12 @@ class Pipeline:
                 continue
             self._check()
             self._scans_done.add(did)
+            if self._lock:
+                self._lock.touch()                   # every page of the file is looked at, once
+            hidden = pdf_text.unseen(doc["relpath"], doc["sha"], self.cancel.is_set)
+            self._check()
+            if hidden:
+                self.log("  WARNING: " + wording.unseen_warning(doc["title"], sorted(hidden)))
 
             def tick(done, total, title=doc["title"]):
                 if self._lock:
@@ -1293,6 +1299,9 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
                 est.warnings.append(wording.ocr_missing(doc["title"], len(r["not_read"])))
             if r["unsure"]:
                 est.warnings.append(wording.ocr_unsure(doc["title"], r["unsure"], by))
+            hidden = pdf_text.unseen(doc["relpath"], doc["sha"])
+            if hidden:
+                est.warnings.append(wording.unseen_warning(doc["title"], sorted(hidden)))
             hint = guidance_hint(doc) if doc["kind"] == "regulation" else None
             if hint:                         # added as a law, reads like a guideline: the user decides
                 est.warnings.append(wording.reads_as_guidance(doc["title"], *hint))

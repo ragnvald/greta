@@ -6,10 +6,18 @@
 The result is a portable one-folder app in dist\\GRETA.
 
 The OCR program comes along (`ocr()`), as in the Mac app: Tesseract as it is installed on this
-computer (winget install UB-Mannheim.TesseractOCR), the libraries it loads, and its English
-language data. The app uses its own (`pdf_text.find_tesseract`), so nothing has to be installed
-on the computer that receives it. --no-tesseract leaves it out; scanned pages then need an
-installed Tesseract or a picture-reading model.
+computer (winget install -e --id tesseract-ocr.tesseract, the installer of the Tesseract
+project), the libraries it loads, and the language data of GRETA's languages: eng.traineddata
+and nor.traineddata of tessdata_fast must lie in its tessdata folder (the installer's file holds
+neither). --tesseract names another folder that holds the program. A version older than
+TESSERACT_AT_LEAST stops the build. The app uses its own (`pdf_text.find_tesseract`), so nothing
+has to be installed on the computer that receives it. --no-tesseract leaves it out; scanned pages
+then need an installed Tesseract or a picture-reading model.
+
+What goes into the app comes from the build environment, from Python and from Windows, and from
+nowhere else: PyInstaller takes libraries from whatever is on the search path, so it is run with a
+short one (`search_path`), and a file from elsewhere stops the build (`foreign`). The apps of
+0.4.0 and 0.5.0 built on one computer held an old OpenSSL that had come from Git that way.
 
 --installer also makes dist\\GRETA-<version>-setup.exe with Inno Setup (tools\\greta.iss): one
 file to hand on, which installs for the user who runs it, without administrator rights.
@@ -44,6 +52,7 @@ is what the app says of itself (Properties, the list of installed apps); the two
 from __future__ import annotations
 
 import argparse
+import ast
 import atexit
 import configparser
 import json
@@ -76,7 +85,9 @@ DOCS_LICENCE = "CC-BY-4.0.txt"                       # there too: the licence of
 LEGAL_FILE = re.compile(r"(?i)^(licen[cs]e|copying|notice|authors|copyright)")
 sys.path.insert(0, str(REPO))
 
-# What the OCR program is made of, as the installer of UB Mannheim carries it: name → (licence,
+TESSERACT_AT_LEAST = (5, 5, 3)      # the installer of 5.4.0 (June 2024) carried libraries with many published faults
+
+# What the OCR program is made of, as the installer of the Tesseract project carries it: name → (licence,
 # where the source code is, its files). The licence text of each is in tools/licenses/windows-ocr
 # under its name, as its makers publish it; Tesseract's own comes from the installation. A
 # library that tesseract.exe loads and that is not on this list stops the build: look at its
@@ -89,7 +100,13 @@ OCR_PARTS = {
     "libarchive": ("BSD-2-Clause", "https://github.com/libarchive/libarchive", ("libarchive-13.dll",)),
     "libb2": ("CC0-1.0", "https://github.com/BLAKE2/libb2", ("libb2-1.dll",)),
     "bzip2": ("bzip2-1.0.6", "https://sourceware.org/bzip2/", ("libbz2-1.dll",)),
-    "openssl": ("Apache-2.0", "https://github.com/openssl/openssl", ("libcrypto-3-x64.dll",)),
+    "brotli": ("MIT", "https://github.com/google/brotli", ("libbrotlicommon.dll", "libbrotlidec.dll")),
+    "curl": ("curl", "https://github.com/curl/curl", ("libcurl-4.dll",)),
+    "gettext-runtime": ("LGPL-2.1-or-later", "https://ftp.gnu.org/pub/gnu/gettext/", ("libintl-8.dll",)),
+    "libidn2": ("LGPL-3.0-or-later OR GPL-2.0-or-later", "https://ftp.gnu.org/gnu/libidn/", ("libidn2-0.dll",)),
+    "libpsl": ("MIT, with parts under BSD-3-Clause and MPL-2.0", "https://github.com/rockdaboot/libpsl", ("libpsl-5.dll",)),
+    "libssh2": ("BSD-3-Clause", "https://github.com/libssh2/libssh2", ("libssh2-1.dll",)),
+    "libunistring": ("LGPL-3.0-or-later OR GPL-2.0-or-later", "https://ftp.gnu.org/gnu/libunistring/", ("libunistring-5.dll",)),
     "libdeflate": ("MIT", "https://github.com/ebiggers/libdeflate", ("libdeflate.dll",)),
     "expat": ("MIT", "https://github.com/libexpat/libexpat", ("libexpat-1.dll",)),
     "gcc-runtime": ("GPL-3.0-or-later WITH GCC-exception-3.1", "https://gcc.gnu.org/releases.html",
@@ -125,7 +142,7 @@ def stop(text: str) -> None:
 
 
 def source_archive(to: Path, version: str) -> Path:
-    parts = ("app.py", "LICENSE", "README.md", ".gitignore", "greta/", "tools/", "tests/")
+    parts = ("app.py", "LICENSE", "README.md", ".gitignore", "constraints.txt", "greta/", "tools/", "tests/")
     result = subprocess.run(
         ["git", "-C", str(REPO), "ls-files", "-co", "--exclude-standard", "-z"],
         capture_output=True,
@@ -139,7 +156,7 @@ def source_archive(to: Path, version: str) -> Path:
         and (REPO / name).is_file()
     )
     for required in ("app.py", "LICENSE", "greta/gui.py", "tools/build_windows.py",
-                     "requirements_build_win.txt"):
+                     "requirements_build_win.txt", "constraints.txt"):
         if required not in names:
             stop(f"{required} is missing from the source archive.")
     archive = to / f"{NAME}-{version}-source.zip"
@@ -349,18 +366,29 @@ def loads(binary: Path) -> set[str]:
         pe.close()
 
 
-def ocr(app: Path) -> dict:
+def version_of(name: str) -> tuple[int, ...]:
+    """(5, 5, 3) of 'Tesseract v5.5.3.20260724'; () when the name holds no version."""
+    found = re.search(r"(\d+)\.(\d+)\.(\d+)", name)
+    return tuple(map(int, found.groups())) if found else ()
+
+
+def ocr(app: Path, folder: Path | None = None) -> dict:
     """Put the OCR program into the app, in _internal\\ocr: tesseract.exe as it is installed on
-    this computer, the libraries it loads (and those they load), the language data of every
+    this computer (or in `folder`), the libraries it loads (and those they load), the language data of every
     language in GRETA's library (`pdf_text.OCR_LANGS`: English, Norwegian) and the one setting
     GRETA asks for (tsv). Windows looks for a program's libraries beside the
     program first, so they lie beside it, apart from the libraries of the app itself. The
     training programs of the installation and their libraries are left behind."""
     from greta import pdf_text
-    exe = pdf_text.find_tesseract()
-    if not exe or not pdf_text.ocr_program():
-        stop("Tesseract is not installed on this computer (winget install UB-Mannheim.TesseractOCR), "
-             "so it cannot be put into the app. --no-tesseract builds an app without it.")
+    exe = str(folder / "tesseract.exe") if folder else pdf_text.find_tesseract()
+    engine = pdf_text._probe(exe)[0] if exe and Path(exe).is_file() else ""
+    wanted_version = ".".join(map(str, TESSERACT_AT_LEAST))
+    how = (f"Install Tesseract {wanted_version} or newer (winget install -e --id tesseract-ocr.tesseract) or name its "
+           "folder with --tesseract. --no-tesseract builds an app without it.")
+    if not engine:
+        stop(f"There is no Tesseract to put into the app{f' in {folder}' if folder else ''}. {how}")
+    if version_of(engine) < TESSERACT_AT_LEAST:
+        stop(f"{engine} in {Path(exe).parent} is too old to hand on: it brings libraries with published faults. {how}")
     home = Path(exe).resolve().parent
     data = home / "tessdata"
     wanted = [f"{name}.traineddata" for name in pdf_text.OCR_LANGS]
@@ -402,9 +430,9 @@ def ocr(app: Path) -> dict:
         shutil.copy2(data / name, to / "tessdata")
     shutil.copy2(data / "configs" / "tsv", to / "tessdata" / "configs")
     size = sum(p.stat().st_size for p in to.rglob("*") if p.is_file())
-    say(f"OCR program: {pdf_text.ocr_program()} from {home}, with the language data {', '.join(pdf_text.OCR_LANGS)} "
+    say(f"OCR program: {engine} from {home}, with the language data {', '.join(pdf_text.OCR_LANGS)} "
         f"and {len(libraries)} libraries ({size / 1e6:.0f} MB)")
-    return {"engine": pdf_text.ocr_program(), "home": home,
+    return {"engine": engine, "home": home,
             "parts": sorted({part_of[name] for name in libraries} | {"tesseract", "tessdata_fast", "mingw-w64-runtime"})}
 
 
@@ -483,8 +511,8 @@ def legal(app: Path, version: str, carried: dict | None) -> None:
                             f"      Source code: {source}")
         ocr_text = f"""
 The app includes the OCR program {carried['engine']} with its language data (English, Norwegian) and the
-libraries it loads, as the Windows installer of UB Mannheim carries them
-(https://github.com/UB-Mannheim/tesseract/wiki). None of them is modified. They are separate
+libraries it loads, as the Windows installer of the Tesseract project carries them
+(https://github.com/tesseract-ocr/tesseract/releases). None of them is modified. They are separate
 files in _internal\\ocr, apart from the rest of the app, and may be replaced with compatible
 versions. The licence text of each is in the folder libraries, under its name; GPL-3.0.txt
 belongs to gcc-runtime as well, whose exception lets a program built with GCC carry any licence.
@@ -527,6 +555,56 @@ Included Python packages:
     )
 
 
+def off_the_list(constraints: str, installed: dict[str, str]) -> list[str]:
+    """Of the packages installed, those that are not at the version constraints.txt fixes."""
+    key = lambda name: name.lower().replace("_", "-")
+    fixed = {key(m[1]): m[2] for line in constraints.splitlines() if (m := re.match(r"([A-Za-z0-9_.-]+)==([^\s#]+)", line))}
+    return sorted((f"{name} {version} (listed: {fixed.get(key(name), 'not at all')})" for name, version in installed.items()
+                   if key(name) != "pip" and fixed.get(key(name)) != version), key=str.lower)
+
+
+def check_versions() -> None:
+    installed = {d.metadata["Name"]: d.version for d in metadata.distributions() if d.metadata.get("Name")}
+    wrong = off_the_list((REPO / "constraints.txt").read_text(encoding="utf-8"), installed)
+    if wrong:
+        stop("The build environment does not hold the versions of constraints.txt:\n  " + "\n  ".join(wrong)
+             + "\nMake it anew: py -3.14 -m venv --clear .venv_build_win, then install requirements_build_win.txt into it.")
+
+
+def search_path() -> str:
+    """The search path PyInstaller is run with: the build environment, Python and Windows."""
+    windows = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    return os.pathsep.join(map(str, (Path(sys.executable).parent, Path(sys.base_prefix), windows / "System32",
+                                     windows, windows / "System32" / "Wbem")))
+
+
+def foreign(collected, homes: list[Path]) -> list[str]:
+    """Of the programs and libraries PyInstaller collected (the content of its COLLECT list), those
+    that come from outside the folders `homes`: "name  ←  where it was taken from"."""
+    inside = [os.path.normcase(os.path.abspath(h)) + os.sep for h in homes]
+    out, todo = set(), [collected]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, tuple) and len(node) == 3 and all(isinstance(x, str) for x in node):
+            name, source, kind = node
+            if kind in ("BINARY", "EXTENSION") and not os.path.normcase(os.path.abspath(source)).startswith(tuple(inside)):
+                out.add(f"{name}  ←  {source}")
+        elif isinstance(node, (list, tuple)):
+            todo.extend(node)
+    return sorted(out)
+
+
+def check_origins(work: Path) -> None:
+    listed = work / "pyinstaller" / NAME / "COLLECT-00.toc"
+    if not listed.is_file():
+        stop(f"PyInstaller's list of what it collected is missing ({listed}), so where it came from cannot be checked.")
+    found = foreign(ast.literal_eval(listed.read_text(encoding="utf-8")),
+                    [Path(sys.prefix), Path(sys.base_prefix), work, Path(os.environ.get("SystemRoot", r"C:\Windows"))])
+    if found:
+        stop("The app would hold programs or libraries from outside the build environment, Python and Windows:\n  "
+             + "\n  ".join(found))
+
+
 def verify_distribution(app: Path, with_ocr: bool) -> None:
     ocr_files = (
         app / "_internal" / "ocr" / "tesseract.exe",
@@ -564,6 +642,7 @@ def verify_distribution(app: Path, with_ocr: bool) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build and self-check the Windows app.")
     ap.add_argument("--no-tesseract", action="store_true", help="do not put the OCR program into the app")
+    ap.add_argument("--tesseract", metavar="FOLDER", type=Path, help="the folder of the Tesseract to put into the app")
     ap.add_argument("--installer", action="store_true", help="also make dist\\GRETA-<version>-setup.exe (Inno Setup)")
     ap.add_argument("--sign", action="store_true", help="sign the app (and the installer) as secrets\\signing.ini says")
     ap.add_argument("--sign-check", action="store_true", help="sign one throwaway file and stop: does the signer answer?")
@@ -591,6 +670,7 @@ def main() -> None:
         sign_check(signer)
         return
 
+    check_versions()
     if app.exists():
         shutil.rmtree(app)
 
@@ -612,14 +692,19 @@ def main() -> None:
         str(REPO / "app.py"),
     ]
     started = time.perf_counter()
-    result = subprocess.run(args, cwd=REPO)
+    result = subprocess.run(args, cwd=REPO, env={**os.environ, "PATH": search_path()})
     if result.returncode != 0:
         stop("PyInstaller failed.")
+    check_origins(work)
+    # Qt's way of making an encrypted connection with OpenSSL: GRETA makes none through Qt (it
+    # reaches a model with Python's own), and the plugin would look for an OpenSSL on the computer.
+    for plugin in app.rglob("qopensslbackend.dll"):
+        plugin.unlink()
     if not exe.is_file():
         stop(f"PyInstaller did not make {exe}.")
     if not any(app.rglob("guide.html")):
         stop("The built app is missing GRETA's help guide.")
-    carried = None if ns.no_tesseract else ocr(app)
+    carried = None if ns.no_tesseract else ocr(app, ns.tesseract)
     legal(app, __version__, carried)
     verify_distribution(app, bool(carried))
     if signer:

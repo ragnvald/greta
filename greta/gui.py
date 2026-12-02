@@ -1834,7 +1834,8 @@ class ResultsTab(QWidget):
         coords = esc("; ".join(v for v, _ in d["coords"][:3]))
         note = f"<p><b>Note. {esc(d['incomplete'])}</b></p>" if d["incomplete"] else ""
         note += f"<p>Documents read as {esc(lang.get(d['language']).name)}.</p>"
-        for caveat in (wording.unread_caveat(d["reading"]), wording.model_read_note(d["reading"])):
+        for caveat in (wording.unread_caveat(d["reading"]), wording.model_read_note(d["reading"]),
+                       wording.unseen_caveat(d["unseen_pages"], d["n_unseen"])):
             if caveat:
                 note += f"<p><span style='color:#B58900'>⚠ {esc(caveat)}</span></p>"
         self.info.setHtml(
@@ -1853,7 +1854,8 @@ class ResultsTab(QWidget):
         for r, f in enumerate(items):
             src = f"{f['law']}{', ' + f['section'] if f['section'] else ''}, p.{f['rpage']}"
             src += f" · {wording.GUIDE_MARK}" if f["guide"] else ""
-            vals = [f["status"] + (f" · {wording.CHECK_QUOTE}" if f["doubt"] else ""), f["severity"],
+            vals = [f["status"] + (f" · {wording.CHECK_QUOTE}" if f["doubt"] else "")
+                    + (f" · {wording.UNSEEN_MARK}" if f["unseen"] else ""), f["severity"],
                     wording.METHOD_LABELS["report" if f["method"] == "report" else "promise"], f["req"], src,
                     report._ev_text(f, scanned=d["reading"]["ocr"]), f["rationale"]]
             for ci, v in enumerate(vals):

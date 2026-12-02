@@ -737,6 +737,35 @@ def model_read_note(r: dict) -> str:
             f"{'that page' if one else 'one of those pages'}, check it against the page itself.")
 
 
+# ------------------------------------------------- text that cannot be seen on the page (pdf_text.unseen)
+UNSEEN_MARK = "quote not visible"                     # the mark on a finding that quotes such text
+UNSEEN_PLACE = "not visible on the page"              # beside the page of the quotation
+UNSEEN_WAYS = "it is white, switched off, covered, cut off, or too small to read"
+
+
+def unseen_warning(title: str, pages: list) -> str:
+    """For the warnings before a run and for its log."""
+    one = len(pages) == 1
+    return (f"“{title}” holds text that cannot be seen on {_pages(pages)}: {UNSEEN_WAYS}. GRETA reads it like the rest "
+            f"of the text. Look at {'that page' if one else 'those pages'} before relying on anything from "
+            f"{'it' if one else 'them'}.")
+
+
+def unseen_caveat(pages: list, marked: int) -> str:
+    """For the front of a report and the Results tab; '' when the ESIA holds no such text.
+    `marked`: how many findings quote it."""
+    if not pages:
+        return ""
+    one = len(pages) == 1
+    out = (f"{_pages(pages).capitalize()} of the report {'holds' if one else 'hold'} text that cannot be seen on the "
+           f"page: {UNSEEN_WAYS}. GRETA read it like the rest of the text, so a finding can rest on words a reader of "
+           f"the report never meets. Look at {'that page' if one else 'those pages'}.")
+    if marked:
+        out += (f" {_count(marked, 'finding')} {'quotes' if marked == 1 else 'quote'} such text and "
+                f"{'is' if marked == 1 else 'are'} marked “{UNSEEN_MARK}”.")
+    return out
+
+
 # ------------------------------------------------- requirements looked up in the report's text
 WORDS_LABEL = "Search words"
 WORDS_SAVE, WORDS_RESET = "Save words", "GRETA's own words"
@@ -1609,11 +1638,13 @@ def doc_found(kind: str, n: int, compared: int | None = None) -> str:
 
 def doc_notes(*, unreadable: bool = False, left_out: list[int] | None = None, scanned: bool = False,
               advice: tuple[int, int] | None = None, looks: str = "", chosen: str = "", nothing: bool = False,
-              idle: bool = False, kind: str = "law") -> list[str]:
+              idle: bool = False, kind: str = "law", unseen: list[int] | None = None) -> list[str]:
     """What a reviewer should know about one document, as short sentences."""
     out = []
     if unreadable:
         out.append("No readable text (a scanned or protected PDF): nothing was read from it.")
+    if unseen:
+        out.append(f"Text that cannot be seen on the page was read, on {_pages(unseen)}: {UNSEEN_WAYS}.")
     if left_out:
         out.append(f"{'Page' if len(left_out) == 1 else 'Pages'} {page_list(left_out)} could not be read reliably and "
                    f"{'is' if len(left_out) == 1 else 'are'} left out.")

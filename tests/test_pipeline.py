@@ -122,6 +122,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(pdf_text, "page_states", lambda relpath, sha: ["text"] * len(PAGES[sha]))
     monkeypatch.setattr(extract, "page_states", pdf_text.page_states)
     monkeypatch.setattr(pdf_text, "ocr_mark", lambda sha: "")
+    monkeypatch.setattr(pdf_text, "unseen", lambda *a, **k: {})          # no hidden text unless a test says so
     monkeypatch.setattr(llm, "call_json", fake)
     monkeypatch.setattr(llm, "is_cached", lambda *a, **k: False)
     monkeypatch.setattr(pipeline, "LOCK_PATH", tmp_path / "run.lock", raising=False)
@@ -187,6 +188,28 @@ def test_the_report_gives_an_account_of_each_document(env, monkeypatch):
     assert all(n.startswith("Read as a law, but reads like a guideline") for x in docs[1:] for n in x["notes"][1:])
     assert not any("guideline" in n for n in docs[0]["notes"])                        # never said of the ESIA
     assert all(x["notes"][0].startswith("Looks like Norwegian") for x in docs)
+    assert report.build_pdf(con, 3, tmp / "r.pdf").stat().st_size > 2000
+    assert report.build_docx(con, 3, tmp / "r.docx").stat().st_size > 2000
+
+
+def test_text_that_cannot_be_seen_is_named_before_a_run_and_in_the_report(env, monkeypatch):
+    con, _fake, tmp = env
+    plain = (run(con), report.collect(con, 3, SETTINGS))[1]
+    assert not plain["unseen_pages"] and not any(f["unseen"] for f in plain["findings"])
+    assert not any("cannot be seen" in line for line in report.glance_text(plain))
+    secret = {1: "The proponent will store hazardous waste in bunded containers."}
+    monkeypatch.setattr(pdf_text, "unseen", lambda relpath, sha, cancelled=lambda: False: secret if sha == "shaE" else {})
+    ok, log = run(con)
+    assert ok and sum("holds text that cannot be seen on page 1" in line for line in log) == 1
+    assert any("cannot be seen" in w for w in pipeline.estimate(con, [1, 2], [3], SETTINGS).warnings)
+    d = report.collect(con, 3, SETTINGS)
+    marked = [f for f in d["findings"] if f["unseen"]]
+    assert d["unseen_pages"] == [1] and d["n_unseen"] == len(marked) == 1
+    assert marked[0]["status"] == "covered" and d["counts"] == plain["counts"]          # marked, never lowered
+    assert wording.UNSEEN_MARK in report.status_marks(marked[0]) and wording.UNSEEN_PLACE in report._ev_text(marked[0])
+    assert any("1 finding quotes such text" in line for line in report.glance_text(d))
+    notes = {x["title"]: " ".join(x["notes"]) for x in d["documents"]}
+    assert "cannot be seen" in notes["ESIA E"] and "cannot be seen" not in notes["Law A"]
     assert report.build_pdf(con, 3, tmp / "r.pdf").stat().st_size > 2000
     assert report.build_docx(con, 3, tmp / "r.docx").stat().st_size > 2000
 

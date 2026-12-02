@@ -321,8 +321,8 @@ def source_archive(to: Path, ver: str) -> Path:
         stop("git could not list GRETA's files; the copy of the source code is made from that list.")
     names = sorted(n for n in r.stdout.decode().split("\0")
                    if n and (n in SOURCE_PARTS or n.startswith(tuple(x for x in SOURCE_PARTS if x.endswith("/")))
-                             or re.fullmatch(r"requirements\w*\.txt", n)) and (REPO / n).is_file())
-    for must in ("app.py", "LICENSE", "greta/gui.py", "tools/build_mac.py", "requirements_build.txt"):
+                             or re.fullmatch(r"requirements\w*\.txt|constraints\.txt", n)) and (REPO / n).is_file())
+    for must in ("app.py", "LICENSE", "greta/gui.py", "tools/build_mac.py", "requirements_build.txt", "constraints.txt"):
         if must not in names:
             stop(f"{must} is missing from the copy of the source code.")
     out = to / f"{NAME}-{ver}-source.zip"
