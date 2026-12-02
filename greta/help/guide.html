@@ -44,8 +44,8 @@ slow part (a long act can take a quarter of an hour on a model running on your o
 the result is kept and reused for every ESIA you ever compare with that law. When a new ESIA arrives, only the ESIA
 is read, and it is compared with the laws that are already prepared.</p>
 <p>You do not have to start the two parts separately. <b>Run analysis</b> first reads any ticked law that is not ready
-and then analyses the ESIAs. <b>Prepare laws only</b> does the first part alone, for example when the laws are in
-place but no ESIA has arrived yet.</p>
+and then analyses the ESIAs. With <b>Analyse the ESIA reports</b> unticked under “What to run” it does the first part
+alone, for example when the laws are in place but no ESIA has arrived yet.</p>
 <p>The work follows the first three tabs from left to right: <b>Documents → Analysis → Results</b>. GRETA opens on
 Documents. At the foot of the Documents and the Analysis tab a line marked <b>Next step</b> says what to do now, and
 its button takes you to the tab where it is done. <b>Settings</b> is used once, before the first run.</p>
@@ -207,6 +207,11 @@ done once and needs no ESIA.</td></tr>
 and the files you chose stay where they are. You can also drag PDF files from your file manager onto a list.</td></tr>
 <tr><td>The box before <b>Document</b></td><td>In the head of each list. A click ticks every document in the list; a
 click when all are ticked unticks them all. It is half filled while some are ticked.</td></tr>
+<tr><td><b>Remove all documents…</b></td><td>At the foot of the tab, while there are documents: starts afresh. Every
+law and every ESIA report is taken out of GRETA as Remove… does for one: the files go to the Trash (on Windows the
+Recycle Bin), and everything read from them and every finding is discarded. Settings, your own wording of the
+instructions, the log and reports already written stay. You are asked to confirm first, and it cannot be done while an
+analysis runs. A file that cannot be moved to the Trash stays in the list, with what was read from it.</td></tr>
 <tr><td><b>Remove…</b></td><td>Takes the highlighted document out of GRETA, for instance one that was dragged in by
 mistake. The Delete key does the same. You are asked to confirm first. The file in GRETA's <i>regulations</i> or
 <i>eia</i> folder is moved to the Trash (on Windows the Recycle Bin), so it can be taken back; if you added it by
@@ -269,7 +274,7 @@ assessments of a hospital beside a nature area, a hydropower dam and a gravel pi
 written to try GRETA with: each report meets some requirements, meets others only in part and misses some. Nothing in
 them is real, and every page says so. On Windows the installer can add them too, if its box is ticked.</p>
 <p>An analysis of them uses your language model like any other; to try less, tick only one of the three reports.
-<b>Take them away with Remove… before you add documents of your own</b>: every ticked ESIA is compared with every ticked
+<b>Take them away with Remove all documents… before you add documents of your own</b>: every ticked ESIA is compared with every ticked
 law. The button comes back when both lists are empty again.</p>
 
 <h3>Where GRETA keeps its files</h3>
@@ -381,12 +386,15 @@ and pages that could not be read reliably and should be checked by hand.</p>
 <h3>Buttons and options</h3>
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>Control</th><th>What it does</th></tr>
-<tr><td><b>Prepare laws only</b></td><td>Reads the ticked laws that are not ready yet and stops there. No ESIA is
-needed. Use it when you have the laws but not yet the ESIA, or to get the slow part done in advance. It is greyed when
-every ticked law is Ready.</td></tr>
-<tr><td><b>▶ Run analysis</b></td><td>Does everything in one go: reads any ticked law that is not ready yet, then analyses
-every ticked ESIA. Work already done is skipped.</td></tr>
-<tr><td><b>Cancel</b></td><td>Stops after the model call that is in progress. Everything finished so far is kept;
+<tr><td><b>What to run</b></td><td>One frame with what a run is to do and the button that starts it. A box for each
+part, <b>Prepare the laws</b> and <b>Analyse the ESIA reports</b>, and under each the documents with a box to tick in front
+of them. These are the same ticks as on the Documents tab: a document ticked here is ticked there. An ESIA report is
+compared with prepared laws, so the box of the laws stays ticked while the ESIA reports are; untick
+<b>Analyse the ESIA reports</b> to read the laws alone, when you have the laws but not yet the ESIA, or to get the slow
+part done in advance. While a run goes on, the lists are put away and the table has the room.</td></tr>
+<tr><td><b>▶ Run analysis</b></td><td>Runs what is ticked under “What to run”: reads any ticked law that is not ready
+yet, then analyses every ticked ESIA. Work already done is skipped.</td></tr>
+<tr><td><b>■ Stop</b></td><td>Red while an analysis runs; the same button is in the green band at the top of the window, beside “Analysis running”, so that it can be reached from every tab. Stops after the model call that is in progress. Everything finished so far is kept;
 press Run again later to continue where it stopped.</td></tr>
 <tr><td><b>Update estimate</b></td><td>Recalculates the table, for example after changing the model in Settings.</td></tr>
 <tr><td><b>Read or analyse again</b></td><td>Rarely needed. A law or an ESIA you add, or replace with a new file, is
@@ -415,7 +423,8 @@ current step, the document, how many pieces of text are done and the time left f
 at a time; on the Documents tab each turns “Ready” as soon as it is finished, so a cancelled run keeps every law it
 completed.</p>
 <h3>The log</h3>
-<p>The box under the progress bar is the log. It has one line, with the date and the time, for everything you do and
+<p>Under the progress bar is the log. It opens folded: one line, marked <b>⊞ Log</b>, that says what happened last.
+A click on it shows the whole log (⊟), and another folds it again and gives the room to what is above. The log has one line, with the date and the time, for everything you do and
 everything GRETA does: the application opened, folders scanned, documents added or removed, settings saved, an analysis
 started, and what a run finds on its way, for example how many requirements a law gave and whether a whole law was set
 aside as irrelevant for the project. The newest line is at the bottom, and the log follows it.</p>
@@ -443,8 +452,8 @@ is told to wait.</p>
 <tr><td><b>✓ Analysis finished at …</b> (green)</td><td>Everything ticked is analysed. The message says how long it took,
 how many ESIA reports were analysed against how many laws, and whether the PDF reports were written. Every step in the
 table has a ✓ and the last line says “nothing left to do”.</td></tr>
-<tr><td><b>✓ Laws prepared at …</b> (green)</td><td>“Prepare laws only” has finished: the laws are ready for any ESIA.</td></tr>
-<tr><td><b>■ Cancelled at …</b> (amber)</td><td>You pressed Cancel. Everything finished so far is kept; press the button
+<tr><td><b>✓ Laws prepared at …</b> (green)</td><td>A run with <b>Analyse the ESIA reports</b> unticked has finished: the laws are ready for any ESIA.</td></tr>
+<tr><td><b>■ Stopped by you at …</b> (amber)</td><td>You pressed Stop. Everything finished so far is kept; press the button
 again to go on from there.</td></tr>
 <tr><td><b>⚠ Stopped at …</b> (red)</td><td>The run stopped on an error, most often because the model did not answer.
 The message names the cause. Everything finished so far is kept.</td></tr>
@@ -604,6 +613,11 @@ They were not compared; the reviewer decides.</td></tr>
 <tr><td>7. Method and limitations</td><td>How the numbers were arrived at, the laws used, the AI models used, and a disclaimer.
 How many findings rest on your own choice of method or search words, and <b>how far each way of checking has been
 tried</b>. The front page says which language the documents were read as.
+A table, <b>The documents read</b>, gives each document of the analysis a row: the ESIA report first, then the laws,
+guidelines and standards. It says what the document was read as, how many of its pages could be read, what was found
+in it, and notes for the reviewer: pages left out, a law that is mostly scans, a law that reads like a guideline or a
+standard, a document that looks like another language than the one chosen, nothing found, or nothing compared. These
+are the warnings the Analysis tab gives before a run, so that the reader of the report knows them too.
 Also <b>what was read of the ESIA</b>: how many pages are typed, which scanned pages were read and by what (text
 recognition, or a model), and which pages could not be read and must be checked by hand. If such pages exist, or a
 model read scanned pages, “Result at a glance” says so too. Laws whose
@@ -692,8 +706,8 @@ and check section 5 of the report to see what was set aside.</td></tr>
 <tr><td>Do the laws have to be read again for a new ESIA?</td><td>No. Tick the new ESIA and press Run analysis. Laws
 marked Ready are reused; only the ESIA is read.</td></tr>
 <tr><td>A law was added after ESIAs had been analysed</td><td>Put the PDF in the <i>regulations</i> folder (or use
-Add PDFs…). It appears by itself as “Not read yet”, and the Analysis tab shows “1 of … laws to read”. Press Prepare laws
-only, or simply Run analysis: only the new law is read. ESIAs analysed earlier are compared with the new law the next time
+Add PDFs…). It appears by itself as “Not read yet”, and the Analysis tab shows “1 of … laws to read”. Press Run analysis
+(with or without the ESIA reports): only the new law is read. ESIAs analysed earlier are compared with the new law the next time
 you run them, which is quick.</td></tr>
 <tr><td>I want a law read again although it is Ready</td><td>On the Analysis tab press Read or analyse again and choose
 “Read the ticked laws again…” (all ticked laws), or on the Documents tab right-click one law and choose Read again… (that law only).</td></tr>

@@ -165,6 +165,29 @@ def test_full_run_resume_and_report(env):
     assert report.build_docx(con, 3, tmp / "r.docx").stat().st_size > 2000
 
 
+def test_the_report_gives_an_account_of_each_document(env, monkeypatch):
+    con, fake, tmp = env
+    before = report.collect(con, 3, SETTINGS)["documents"]
+    assert [x["title"] for x in before] == ["ESIA E"] and before[0]["notes"] == []     # not read yet: no "nothing found"
+    assert run(con)[0]
+    docs = report.collect(con, 3, SETTINGS)["documents"]
+    assert [x["title"] for x in docs] == ["ESIA E", "Law A", "Law B"]                  # the report first, then the laws
+    assert [x["read_as"] for x in docs] == ["ESIA report", "Law", "Law"]
+    assert docs[0]["found"] == "5 commitments" and docs[0]["pages"].endswith("read")
+    assert all("requirement" in x["found"] for x in docs[1:]) and any("compared" in x["found"] for x in docs[1:])
+    assert not any(x["notes"] for x in docs)                                           # nothing to remark on
+    # what GRETA says only while it runs is said in the report too: a law that reads like a
+    # guideline, a document that looks like another language than the one it was read as
+    monkeypatch.setattr(extract, "reads_as_guidance", lambda pages, language=None: (300, 103))
+    monkeypatch.setattr(report.lang, "guess", lambda text, least=40: "nb")
+    docs = report.collect(con, 3, SETTINGS)["documents"]
+    assert all(n.startswith("Read as a law, but reads like a guideline") for x in docs[1:] for n in x["notes"][1:])
+    assert not any("guideline" in n for n in docs[0]["notes"])                        # never said of the ESIA
+    assert all(x["notes"][0].startswith("Looks like Norwegian") for x in docs)
+    assert report.build_pdf(con, 3, tmp / "r.pdf").stat().st_size > 2000
+    assert report.build_docx(con, 3, tmp / "r.docx").stat().st_size > 2000
+
+
 def test_the_table_says_what_is_done_also_when_nothing_is_left(env):
     """After a run nothing is left to do. The table on the Analysis tab then showed only noughts;
     every step now also says for how many documents it is finished and what it gave."""

@@ -51,7 +51,7 @@ def esia_status_text(status: str, n: int, unreadable: bool = False) -> str:
 
 UNREADABLE = "⚠ no readable text (scanned or protected PDF)"
 LAW_TIP = {"ready": "Read and kept. This law is not read again unless its file changes.",
-           "other": "Will be read the next time you press “Prepare laws only” or “Run analysis” on the Analysis tab."}
+           "other": "Will be read the next time you press “Run analysis” on the Analysis tab."}
 
 
 def laws_caption(listed: int, ticked: int, not_ready: int) -> str:
@@ -239,9 +239,18 @@ def window_title(version: str) -> str:
 # Short, and said the same way every time, so that the log can be read down its left edge.
 LOG_OPENED, LOG_CLOSED = "Application opened", "Application closed"
 LOG_SETTINGS, LOG_INSTRUCTIONS, LOG_DEMO = "Settings saved", "Instructions changed", "Demonstration documents added"
-LOG_CANCEL = "Cancel pressed: the run stops after the model call in progress"
+LOG_CANCEL = "Stop pressed: the run stops after the model call in progress"
+# The button that stops a run: beside "Run analysis", and in the header of the window while a
+# run goes on, so that it can be reached from every tab. Red while there is something to stop.
+STOP = "■  Stop"
+STOP_TIP = ("Stops the analysis after the model call that is in progress. Everything finished so far is kept; "
+            "press “Run analysis” later to go on from there.")
+STOPPING = "Stopping…"
+STOPPING_LINE = "Stopping after the model call in progress… Everything finished so far is kept."
 LOG_TIP = ("The log: what you have done and what GRETA has done, with the time. It is kept in the file log.txt in the "
            "data folder of the working folder.")
+LOG_HEAD = "Log"                         # the line over the log on the Analysis tab, a switch that shows and hides it
+LOG_SHOW, LOG_HIDE = "Click to show the whole log.", "Click to hide the log and give the room to what is above."
 
 
 def log_started(laws_only: bool, laws: int, esias: int, reread: bool = False, again: bool = False) -> str:
@@ -293,7 +302,7 @@ def run_outcome(outcome: str, at: str, took: str, laws: int, esias: int, reports
                      else f" {reports} of {esias} PDF reports were written; the lines below say why not all.")
         return f"Analysis finished at {at}", rest + " The findings are on the Results tab."
     if outcome == "cancelled":
-        return f"Cancelled at {at}", f"It ran for {took}. Everything finished so far is kept; press the button again to go on from there."
+        return f"Stopped by you at {at}", f"It ran for {took}. Everything finished so far is kept; press “Run analysis” again to go on from there."
     return (f"Stopped at {at}",
             f"It ran for {took} and then stopped. {error.rstrip('.')}. Everything finished so far is kept; "
             f"press the button again when the cause is dealt with.")
@@ -335,7 +344,7 @@ def first_sentence(laws: int, ready: int, esias: int, todo: int, law_time: str, 
     if esias == 0:
         if to_read == 0:
             return f"{all_ready}. Tick an ESIA report on the Documents tab to analyse it."
-        return (f"<b>Prepare laws only: ≈ {law_time}</b> for {n_laws(to_read)}. This is done once; the laws are then ready "
+        return (f"<b>Preparing the laws: ≈ {law_time}</b> for {n_laws(to_read)}. This is done once; the laws are then ready "
                 f"for every ESIA you analyse, now or later. No ESIA report is ticked, so there is nothing to analyse yet.")
     if to_read == 0 and todo == 0:
         return (f"<b>Nothing left to do.</b> {all_ready} and the ticked ESIA "
@@ -343,7 +352,7 @@ def first_sentence(laws: int, ready: int, esias: int, todo: int, law_time: str, 
     if to_read == 0:
         return f"<b>Run analysis: ≈ {esia_time}</b> for {n_esias(todo)}. {all_ready}, so no law has to be read."
     return (f"<b>Run analysis: ≈ {total_time}</b> — ≈ {law_time} to prepare {n_laws(to_read)} (done once), then ≈ {esia_time} "
-            f"for {n_esias(todo or esias)}. &nbsp; <b>Prepare laws only: ≈ {law_time}.</b>")
+            f"for {n_esias(todo or esias)}. &nbsp; <b>The laws alone: ≈ {law_time}.</b>")
 
 
 def rest_of_estimate(measured: bool) -> str:
@@ -386,12 +395,14 @@ def next_analysis(laws: int, ready: int, esias: int, todo: int | None, running: 
         return ("The analysis is running. You can leave it; when it has finished, the findings are on the "
                 "Results tab."), ""
     if laws == 0:
-        return "Nothing to analyse yet. Go back to the Documents tab and tick at least one law.", "documents"
+        return ("Nothing to analyse yet. Tick at least one law under “Prepare the laws” above, or add laws on the "
+                "Documents tab."), "documents"
     if esias == 0:
         if ready == laws:
-            return ("The laws are ready. Go back to the Documents tab and tick an ESIA report to analyse."), "documents"
-        return ("Press “Prepare laws only” to read the ticked laws now. To analyse an ESIA in the same run, go back "
-                "to the Documents tab and tick it first."), "documents"
+            return ("The laws are ready. Tick an ESIA report under “Analyse the ESIA reports” above to analyse "
+                    "it."), ""
+        return ("Press “Run analysis” to read the ticked laws now. To analyse an ESIA report in the same run, tick it "
+                "under “Analyse the ESIA reports” first."), ""
     if todo is None:
         return "Working out what is left to do…", ""
     if ready == laws and todo == 0:
@@ -404,6 +415,21 @@ def next_analysis(laws: int, ready: int, esias: int, todo: int | None, running: 
 # Doing it again is something the user does, so it is a button, not a box to tick: the button
 # opens a list of the two things that can be done again, and each asks before it starts.
 AGAIN_BUTTON = "Read or analyse again"
+# The frame on the Analysis tab that holds what a run is to do, and the button that starts it:
+# a box for each part with its documents under it. The ticks of the documents are those of the
+# Documents tab; the box of a part says whether that part is done.
+RUN_TITLE = "What to run"
+PART = {"regulation": "Prepare the laws", "eia": "Analyse the ESIA reports"}
+PART_TIP = {"regulation": ("Reads the ticked laws that are not ready yet. Each law is read once and kept for every "
+                           "ESIA report."),
+            "eia": ("Compares each ticked ESIA report with the ticked laws. Untick it to prepare the laws only: no "
+                    "ESIA report is needed for that.")}
+PART_LAWS_HELD = ("An ESIA report is compared with prepared laws, so the ticked laws are always prepared first. Untick "
+                  "“Analyse the ESIA reports” to prepare the laws only.")
+RUN_COLUMNS = {"regulation": ("Law", "Status"), "eia": ("ESIA report", "Status")}
+NOTHING_TO_RUN = "Tick at least one of the two parts above."
+RUN_TIP = ("Runs what is ticked above: prepares the ticked laws that are not ready yet and, when “Analyse the ESIA "
+           "reports” is ticked, analyses each ticked ESIA report against them.")
 LAWS_AGAIN = "Read the ticked laws again"
 ESIAS_AGAIN = "Analyse the ticked ESIAs again"
 AGAIN_HINT = ("Rarely needed. A law or an ESIA report you add or replace is noticed by itself and shows as work to do "
@@ -476,8 +502,8 @@ RESCAN_TIP = ("Looks through the two folders again and updates the lists. You ar
 NO_DOCUMENT_TIP = "Click a document in the list first."
 # Nothing has been read from the highlighted document yet: the button that shows it is off, and
 # says what to do. (title of the message a double-click gives, what to do)
-NOT_READ = {"regulation": ("Not read yet", "This law has not been read yet. Tick it and press “Prepare laws only” on "
-                           "the Analysis tab."),
+NOT_READ = {"regulation": ("Not read yet", "This law has not been read yet. Tick it and press “Run analysis” on the "
+                           "Analysis tab."),
             "eia": ("Not analysed yet", "Nothing has been read from this report yet. Tick it and press “Run analysis” "
                     "on the Analysis tab.")}
 
@@ -509,6 +535,39 @@ def remove_question(title: str, kind: str, there: bool, read: bool, used: int, t
         points.append("Reports already written stay in the reports folder.")
     return (f"“{title}”\n\nRemove this {what}?\n\n" + "\n".join("• " + p for p in points)
             + "\n\nTo leave it out of a run but keep it, untick it instead.")
+
+
+REMOVE_ALL = "Remove all documents…"    # at the foot of the Documents tab while there are documents: to start afresh
+REMOVE_ALL_TITLE = "Remove all documents"
+REMOVE_ALL_TIP = ("Start afresh: every law and every ESIA report is taken out of GRETA, with everything read from them. "
+                  "Settings, instructions, the log and reports already written stay.")
+REMOVE_ALL_RUNNING = "The documents cannot be removed while an analysis is running. Wait until it has finished."
+
+
+def remove_all_question(laws: int, esias: int, read: bool, trash: str) -> str:
+    """Asked before every document is removed. `read` = something has been read from one of them."""
+    what = " and ".join(x for x in ((n_laws(laws) if laws else ""), (n_esias(esias) if esias else "")) if x)
+    points = [f"The files are moved from GRETA's regulations and eia folders to the {trash}. Files you added with "
+              "“Add PDFs…” or by dragging them in are copies: the files you took them from stay where they are."]
+    if read:
+        points.append("Everything read from them, and every finding, is discarded. The Results tab is empty "
+                      "afterwards.")
+        points.append("Reports already written stay in the reports folder.")
+    points.append("Settings, your own wording of the instructions and the log stay.")
+    return (f"Remove all documents: {what}?\n\n" + "\n".join("• " + p for p in points)
+            + "\n\nThis cannot be undone from GRETA; the files can be taken back from the " + trash + ".")
+
+
+def removed_all_note(n: int, left: int, trash: str) -> str:
+    """The line under the lists after all documents were removed. `left` = files that could not be moved."""
+    if left:
+        return (f"{n - left} of {_count(n, 'document')} were removed. {left} could not be moved to the {trash} and "
+                "are still listed.")
+    return f"All documents were removed ({_count(n, 'document')}). The files are in the {trash}."
+
+
+def log_removed_all(laws: int, esias: int) -> str:
+    return f"All documents removed: {_count(laws, 'law')} and {_count(esias, 'ESIA report')}"
 
 
 def removed_note(title: str, there: bool, trashed: bool, trash: str) -> str:
@@ -1506,6 +1565,56 @@ def standing_question(title: str, now: str, read: bool, used: int) -> str:
                     f"again, and {'its report says' if used == 1 else 'their reports say'} so until that is done.")
     return (f"“{title}” is read as a {STANDING[now].lower()}.\n\n" + "\n".join("• " + x for x in points)
             + f"\n\nRead it as a {STANDING[other].lower()} instead?\n\n" + "\n".join("• " + x for x in then))
+
+
+# The report's account of each document of the analysis (section 7): one row each, the ESIA
+# report first. What GRETA knows of a document and says elsewhere only while it runs.
+DOCS_HEADING = "The documents read"
+DOCS_INTRO = ("Each document this analysis was made from: what it was read as, how many of its pages could be read, "
+              "what was found in it, and what a reviewer should know about it. The notes are worked out when the report "
+              "is written.")
+DOCS_COLUMNS = ("Document", "Read as", "Pages", "Found", "Notes")
+READ_AS = {"eia": "ESIA report", "law": "Law", "guidance": "Guideline or standard"}
+
+
+def doc_pages(r: dict) -> str:
+    """The Pages cell: pages with text that were read, of all; pages left out."""
+    read = r["typed"] + r["scan"] + len(r["ocr"])
+    left = len(r["unsure"]) + len(r["not_read"])
+    return f"{read} of {r['pages']} read" + (f"; {left} left out" if left else "") if r["pages"] else "—"
+
+
+def doc_found(kind: str, n: int, compared: int | None = None) -> str:
+    """The Found cell: requirements of a law and how many were compared with this report, or commitments."""
+    if kind == "eia":
+        return _count(n, "commitment", "no commitments")
+    return _count(n, "requirement", "no requirements") + (f"; {compared} compared" if compared else "")
+
+
+def doc_notes(*, unreadable: bool = False, left_out: list[int] | None = None, scanned: bool = False,
+              advice: tuple[int, int] | None = None, looks: str = "", chosen: str = "", nothing: bool = False,
+              idle: bool = False, kind: str = "law") -> list[str]:
+    """What a reviewer should know about one document, as short sentences."""
+    out = []
+    if unreadable:
+        out.append("No readable text (a scanned or protected PDF): nothing was read from it.")
+    if left_out:
+        out.append(f"{'Page' if len(left_out) == 1 else 'Pages'} {page_list(left_out)} could not be read reliably and "
+                   f"{'is' if len(left_out) == 1 else 'are'} left out.")
+    if scanned:
+        out.append("Most pages are scans: their text was made by text recognition, and may hold its errors.")
+    if looks:
+        out.append(f"Looks like {looks}, but was read as {chosen}: little of it may have been found.")
+    if advice:
+        out.append(f"Read as a law, but reads like a guideline or a standard: “should” and the like {advice[0]} times, "
+                   f"against {advice[1]} {'word' if advice[1] == 1 else 'words'} of duty such as “shall”. Passages "
+                   f"without those words were not shown to the model.")
+    if nothing:
+        out.append("Nothing was found in it." if kind == "eia" else
+                   "No requirements were found in it.")
+    elif idle:
+        out.append("Nothing from it was compared with this report; where its requirements went is said above the table.")
+    return out
 
 
 def reads_as_guidance(title: str, advice: int, duty: int) -> str:

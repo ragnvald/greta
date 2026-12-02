@@ -283,7 +283,7 @@ def shots(con, eia):
     a._open = {"law", "esia"}                    # both parts opened, so that the picture shows the steps the guide explains
     a._run, a._run_t0 = {"step": "requirements", "done": 23, "total": 46, "at": 23}, time.time() - 5 * 60
     a._render_estimate()                         # the step that is running, and how far the whole run has come
-    a._update_buttons(True)
+    a._update_buttons()
     a._update_next()
     a.step_label.setText("Preparing the laws · 1. Requirements from regulations · Mining and Quarrying Act 2019 (demo) (1/1): "
                          "23/46 — about 5 min left for this document")
@@ -295,9 +295,13 @@ def shots(con, eia):
         log("13:31", "STARTED: Analysis of 2 ESIA reports against 5 laws",
             "Preparing the laws — 1 of 5 laws to read; the other 4 are ready and are not read again.",
             "Requirements ← Mining and Quarrying Act 2019 (demo) (46 pieces of text)"))))
+    a._log_line(a.log.toPlainText().splitlines()[-1])    # the log is hidden: its line says what happened last
     tabs.setCurrentIndex(1)
     settle()
+    w.stop_head.show()                           # Stop in the band at the top, as while a real run goes on
+    settle()
     snap(w, "gui_analysis")
+    w.stop_head.hide()
 
     # … and as it looks when that run has ended.
     a._running, a._run = False, None
@@ -321,12 +325,13 @@ def shots(con, eia):
             "It took 31 min. 2 ESIA reports were analysed against 5 laws. A PDF report was written for each. "
             "The findings are on the Results tab."))))
     a._update_buttons()
-    a.btn_prepare.setEnabled(False)              # the demo database still holds the fifth law as unread
     top = a.sel_label.text()
     a.sel_label.setText(wording.selection_line(5, 5, 2))
     a.next.show_step(wording.next_analysis(5, 5, 2, 0))
+    a._show_log(True)                            # … and opened in this picture, which the guide's section on the log shows
     settle()
     snap(w, "gui_analysis_done")
+    a._show_log(False)
     a.outcome.hide()
     a.state.emit("")
     a.sel_label.setText(top)

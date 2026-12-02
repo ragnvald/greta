@@ -409,7 +409,7 @@ def test_wording_singular_plural_and_edge_cases():
          "2 ESIA reports to analyse", "1 ESIA report to analyse", "1 of 2 ESIA reports to analyse"]
     f = lambda *a: w.first_sentence(*a, "15 min", "18 min", "33 min")
     assert f(0, 0, 2, 2).startswith("Tick at least one law")
-    assert "Prepare laws only: ≈ 15 min</b> for 13 laws" in f(13, 0, 0, 0)
+    assert "Preparing the laws: ≈ 15 min</b> for 13 laws" in f(13, 0, 0, 0)
     assert f(13, 13, 0, 0).startswith("All 13 ticked laws are ready. Tick an ESIA report")
     assert "Nothing left to do" in f(5, 5, 2, 0)
     assert "Run analysis: ≈ 18 min</b> for 2 ESIA reports. All 5 ticked laws are ready" in f(5, 5, 2, 2)
@@ -498,7 +498,7 @@ def test_the_table_counts_down_while_a_run_goes_on_and_the_end_is_said_clearly()
     assert head == "Laws prepared at 11:30" and "All 13 laws are ready" in rest and "ESIA report" not in rest
     assert "The law is ready" in w.run_outcome("done", "11:30", "4 min", 1, 0, laws_only=True)[1]
     head, rest = w.run_outcome("cancelled", "12:10", "16 min", 13, 4, 0)
-    assert head == "Cancelled at 12:10" and "ran for 16 min" in rest and "is kept" in rest
+    assert head == "Stopped by you at 12:10" and "ran for 16 min" in rest and "is kept" in rest
     head, rest = w.run_outcome("error", "12:10", "16 min", 13, 4, 0, error="Model error: no answer.")
     assert head == "Stopped at 12:10" and "Model error: no answer. Everything finished so far is kept" in rest
     for text in (w.TOTAL_BAND, w.step_running(1, 4, False, 2, 5), w.total_state(3, percent=5), *w.run_outcome("done", "1", "2", 3, 4, 4)):
@@ -516,9 +516,9 @@ def test_next_step_at_the_foot_of_the_first_two_tabs():
     assert d(5, 5, 0, 2, 0) == ("Tick the ESIA report to analyse.", "")
     assert d(5, 5, 1, 2, 1)[1] == "analysis" and d(5, 5, 1, 2, 1)[0].startswith("Go on to the Analysis tab")
     a = w.next_analysis                           # (laws, ready, ESIAs, ESIAs with work left, running, laws only)
-    assert a(0, 0, 2, None)[1] == "documents" and "tick at least one law" in a(0, 0, 2, None)[0]
-    assert a(5, 5, 0, None)[1] == "documents" and a(5, 5, 0, None)[0].startswith("The laws are ready.")
-    assert a(5, 3, 0, None)[0].startswith("Press “Prepare laws only”") and a(5, 3, 0, None)[1] == "documents"
+    assert a(0, 0, 2, None)[1] == "documents" and "Tick at least one law" in a(0, 0, 2, None)[0]
+    assert a(5, 5, 0, None)[1] == "" and a(5, 5, 0, None)[0].startswith("The laws are ready.")
+    assert a(5, 3, 0, None)[0].startswith("Press “Run analysis” to read the ticked laws") and a(5, 3, 0, None)[1] == ""
     assert a(5, 5, 2, None) == ("Working out what is left to do…", "")
     assert a(5, 5, 2, 1)[0].startswith("Press “Run analysis”") and a(5, 4, 2, 0)[1] == ""      # a law still to read
     assert a(5, 5, 2, 0)[1] == "results" and "Everything ticked is analysed" in a(5, 5, 2, 0)[0]
@@ -1330,7 +1330,8 @@ def test_the_documents_tab_has_one_row_of_buttons_under_each_list():
     assert "TickAll(" in code and "customContextMenuRequested" in code and "self.b_rescan.hide()" in code
     # a button that cannot be used is off and says what to do: nothing read yet, no document highlighted
     assert set(w.NOT_READ) == {"regulation", "eia"} and "_why_not" in code
-    assert "Prepare laws only" in w.NOT_READ["regulation"][1] and "Run analysis" in w.NOT_READ["eia"][1]
+    assert "Run analysis" in w.NOT_READ["regulation"][1] and "Run analysis" in w.NOT_READ["eia"][1]
+    assert "Prepare laws only" not in code     # the laws alone: “Analyse the ESIA reports” unticked in “What to run”
     assert w.NO_DOCUMENT_TIP.startswith("Click a document")
 
 
@@ -1356,6 +1357,59 @@ def test_the_connection_test_asks_both_models_and_says_ok_in_plain_words(monkeyp
         assert str(e) == "a: no answer"                                            # which model it was
     else:
         raise AssertionError("a model that does not answer must be reported")
+
+
+def test_a_model_the_server_cannot_run_is_said_in_plain_words_and_not_asked_again(monkeypatch):
+    import httpx
+    from greta import llm
+    crash = ('{"error":"llama-server process has terminated: exit status 1: error: parser: Parser Error: Expected }} '
+             '(Got eq)\\nerror: std::exception"}')
+    e = llm.explain(500, crash, "some-model:Q8_0")
+    assert e.kind == "incompatible" and str(e).startswith("The model server could not start “some-model:Q8_0”")
+    assert "chat template" in str(e) and "Settings tab" in str(e) and str(e).endswith(e.raw) and "Parser Error" in e.raw
+    assert llm.explain(500, '{"error":"model requires more system memory (12 GiB) than is available"}', "m").kind == "memory"
+    assert llm.explain(404, '{"error":"model \\"x\\" not found, try pulling it first"}', "x").kind == "unknown"
+    assert llm.explain(401, "unauthorised", "m").kind == "refused"
+    busy = llm.explain(503, "server busy", "m")
+    assert busy.kind == "" and str(busy) == "HTTP 503: server busy"              # asked again, as before
+
+    asked = []
+
+    def answer(request):
+        asked.append(1)
+        return httpx.Response(500, text=crash)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+        try:
+            llm._post(client, "http://server/api/chat", {}, {"model": "some-model:Q8_0"})
+        except llm.LLMError as err:
+            assert err.kind == "incompatible"
+        else:
+            raise AssertionError("a model that cannot start must be reported")
+    assert len(asked) == 1                                                       # not three more tries and 23 s of waiting
+
+    def fails(settings, role, *a, **k):
+        raise llm.explain(500, crash, "a")
+    monkeypatch.setattr(llm, "_complete", fails)
+    try:
+        llm.test_connection({"llm": {"models": {"extract": "a", "reason": "a"}}})
+    except llm.LLMError as err:
+        assert str(err).startswith("The model server could not start “a”")      # the model is not named twice
+
+
+def test_removing_all_documents_says_what_goes_and_what_stays():
+    from pathlib import Path
+    from greta import gui, wording as w
+    q = w.remove_all_question(6, 3, True, "Recycle Bin")
+    assert q.startswith("Remove all documents: 6 laws and 3 ESIA reports?") and "Recycle Bin" in q
+    assert "every finding, is discarded" in q and "Reports already written stay" in q and "Settings" in q
+    unread = w.remove_all_question(1, 0, False, "Trash")
+    assert unread.startswith("Remove all documents: 1 law?") and "finding" not in unread
+    assert w.removed_all_note(9, 0, "Trash") == "All documents were removed (9 documents). The files are in the Trash."
+    assert w.removed_all_note(9, 2, "Trash").startswith("7 of 9 documents were removed. 2 could not be moved")
+    assert w.log_removed_all(6, 3) == "All documents removed: 6 laws and 3 ESIA reports"
+    code = Path(gui.__file__).read_text(encoding="utf-8")
+    assert "def remove_all(self)" in code and "self.b_clear.setVisible(listed)" in code
 
 
 def test_rows_of_the_findings_are_copied_as_a_table_and_as_plain_text():

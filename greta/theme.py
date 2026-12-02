@@ -37,6 +37,10 @@ QMainWindow, QScrollArea, QScrollArea > QWidget > QWidget {{ background: {BG}; }
             padding: 2px 12px; }}
 #quitLink:hover {{ background: #C0554A; border-color: white; }}
 #quitLink:pressed {{ background: #8C3A33; }}
+/* Stop: red while a run can be stopped, like Quit; plain and grey when there is nothing to stop. */
+QPushButton#stopButton:enabled {{ background: #A8483F; color: white; border: 1px solid #8C3A33; font-weight: 600; }}
+QPushButton#stopButton:enabled:hover {{ background: #C0554A; }}
+QPushButton#stopButton:enabled:pressed {{ background: #8C3A33; }}
 #aboutHead {{ font-size: 15px; font-weight: 700; color: {PRIMARY_DARK}; }}     /* the name of an instruction */
 
 /* About: the band of the main window at the top, the topics at the left, the page beside them. */

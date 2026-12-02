@@ -19,7 +19,51 @@ from .config import CACHE_DIR, PROMPT_VERSION, STATS_PATH, load_settings, model_
 
 
 class LLMError(Exception):
-    pass
+    """What went wrong between GRETA and the model, in words for the user. `kind` names a fault
+    that asking again will not mend ("incompatible", "memory", "unknown", "refused"; "" for the
+    rest); `raw` is what the server itself said."""
+
+    def __init__(self, message: str, kind: str = "", raw: str = ""):
+        super().__init__(message)
+        self.kind, self.raw = kind, raw or message
+
+
+# What a model server says when it cannot use the model at all. Ollama and llama.cpp end the
+# process that was to run the model, and say why: a chat template it cannot read (the recipe
+# for how a question is put to the model), an architecture it does not know, a file it cannot
+# load. Lower case; looked for anywhere in the answer.
+CANNOT_START = ("process has terminated", "runner process", "failed to load model", "unable to load model",
+                "error loading model", "unknown model architecture", "unsupported model", "parser error",
+                "chat template", "jinja")
+NO_MEMORY = ("requires more system memory", "out of memory", "not enough memory", "insufficient memory",
+             "cudamalloc failed", "failed to allocate")
+
+
+def explain(status: int, text: str, model: str) -> LLMError:
+    """An HTTP error from the model server as the user is to read it. A fault of the model
+    or its setting gets a sentence that says what is wrong and what to do, and keeps what the
+    server said at the end; any other keeps the server's words."""
+    said = " ".join(text.split())[:300]
+    low, name = said.lower(), f"“{model}”" if model else "the model"
+    if any(x in low for x in NO_MEMORY):
+        return LLMError(f"The model server does not have enough memory to run {name}. Choose a smaller model on the "
+                        f"Settings tab, or close other models on the server. What the server said: {said}",
+                        "memory", said)
+    if any(x in low for x in CANNOT_START):
+        why = (" It could not read the model's chat template (how a question is put to the model)."
+               if any(x in low for x in ("parser error", "template", "jinja")) else "")
+        return LLMError(f"The model server could not start {name}: the model does not work with that server.{why} "
+                        "Choose another model on the Settings tab, or make the model work on the server (a newer "
+                        "version of the server, or the model set up with a chat template of its own). "
+                        f"What the server said: {said}", "incompatible", said)
+    if status == 404 and "not found" in low:
+        return LLMError(f"The model server has no model called {name}. Check the name on the Settings tab (for "
+                        f"Ollama: “ollama pull {model}” on the server). What the server said: {said}",
+                        "unknown", said)
+    if status in (401, 403):
+        return LLMError(f"The model server refused the request (HTTP {status}): check the key on the Settings tab. "
+                        f"What the server said: {said}", "refused", said)
+    return LLMError(f"HTTP {status}: {said}", "", said)
 
 
 _stats_lock = threading.Lock()
@@ -129,6 +173,9 @@ def _post(client: httpx.Client, url: str, headers: dict, body: dict) -> dict:
                 raise LLMError(f"Cannot reach the model server at {url} ({type(e).__name__}).") from e
             time.sleep(RETRY_WAITS[i])
             continue
+        fault = explain(r.status_code, r.text, str(body.get("model") or "")) if r.status_code >= 400 else None
+        if fault is not None and fault.kind:   # a model that cannot be started is not started by asking again
+            raise fault
         if r.status_code in RETRY_STATUS and not last:
             try:
                 wait = min(60.0, float(r.headers.get("retry-after", "")))
@@ -136,8 +183,8 @@ def _post(client: httpx.Client, url: str, headers: dict, body: dict) -> dict:
                 wait = RETRY_WAITS[i]
             time.sleep(wait)
             continue
-        if r.status_code >= 400:
-            raise LLMError(f"HTTP {r.status_code}: {r.text[:300]}")
+        if fault is not None:
+            raise fault
         try:
             data = r.json()
         except ValueError as e:
@@ -170,7 +217,7 @@ def _complete(settings: dict, role: str, system: str, user: str, max_tokens: int
             try:
                 data = _post(client, f"{base}/api/chat", h, body)
             except LLMError as e:
-                if "think" not in str(e).lower():
+                if e.kind or "think" not in e.raw.lower():     # only a server that does not know "think"
                     raise
                 body.pop("think")
                 data = _post(client, f"{base}/api/chat", h, body)
@@ -194,8 +241,8 @@ def _complete(settings: dict, role: str, system: str, user: str, max_tokens: int
                              {"role": "user", "content": content}]}
         try:
             data = _post(client, f"{base}/chat/completions", h, body)
-        except LLMError:
-            if "response_format" not in body:
+        except LLMError as e:
+            if e.kind or "response_format" not in body:
                 raise
             body.pop("response_format")
             data = _post(client, f"{base}/chat/completions", h, body)
@@ -376,6 +423,10 @@ def test_connection(settings: dict) -> list[float]:
         t0 = time.time()
         try:
             _complete(settings, role, "Reply with the JSON object {\"ok\": true}.", "ping", 50)
+        except LLMError as e:
+            if e.kind:                         # the sentence names the model already
+                raise
+            raise LLMError(f"{model}: {e}" if model else str(e), raw=e.raw) from e
         except Exception as e:
             raise LLMError(f"{model}: {e}" if model else str(e)) from e
         took.append(time.time() - t0)

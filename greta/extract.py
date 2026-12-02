@@ -116,15 +116,16 @@ def parse_requirements(data, chunk: Chunk, key: str = "requirements") -> list[di
     return out
 
 
-def reads_as_guidance(pages: list[str]) -> tuple[int, int] | None:
+def reads_as_guidance(pages: list[str], language: lang.Language | None = None) -> tuple[int, int] | None:
     """(words of advice, words of duty) when a text says "should" at least as often as it says
     "shall" and the like: it reads like a guideline, whatever it was added as. None when it does
     not, or when the language library has no words of advice.
 
     In the documents this was tried on, twenty laws had at most one word of advice for every
     sixteen of duty, and one guideline had three for every one. A standard that says "will"
-    throughout is not recognised by this."""
-    language = lang.current()
+    throughout is not recognised by this. `language`: the one the documents are read as (a report
+    asks with the language its analysis was made in); the one in force when not given."""
+    language = language or lang.current()
     if not language.advice:
         return None
     text = " ".join(pages)

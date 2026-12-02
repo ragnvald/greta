@@ -18,7 +18,7 @@ from PySide6.QtGui import (QAction, QColor, QCursor, QDesktopServices, QFont, QF
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
-    QMenu, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget,
+    QMenu, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget,
     QTextBrowser, QTextEdit, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import (ABOUT, CONTACT, COPYRIGHT, SOURCE, __version__, activity, config, db as dbm, demo, icon_art, instructions,
@@ -77,7 +77,7 @@ class Worker(QObject):
         except pipeline.Busy as e:
             err = str(e)
         except llm.LLMError as e:
-            err = f"Model error: {e}"
+            err = str(e) if e.kind else f"Model error: {e}"    # a fault of the model says so in its own sentence
         except Exception as e:  # surface, never crash the UI thread
             err = f"{type(e).__name__}: {e}"
         finally:
@@ -468,6 +468,18 @@ def mark(kind: str) -> QIcon:
     return _MARKS[kind]
 
 
+def doc_state(con, d, kind: str) -> tuple[str, bool]:
+    """The status of a document as its lists show it, on the Documents tab and in “What to run”
+    on the Analysis tab: (text, done). Done = a law that is ready, an ESIA report that is analysed."""
+    table = "requirements" if kind == "regulation" else "commitments"
+    n = con.execute(f"SELECT COUNT(*) FROM {table} WHERE doc_id=?", (d["id"],)).fetchone()[0]
+    if kind == "regulation":
+        st = pipeline.law_status(con, d)
+        return wording.law_status_text(st, n, bool(d["scanned"])), st == "ready"
+    st = pipeline.esia_status(con, d)
+    return wording.esia_status_text(st, n, bool(d["scanned"])), st == "analysed"
+
+
 class Outcome(QFrame):
     """What is said when a run has ended: a coloured strip with a headline (finished,
     cancelled, stopped: when) and a sentence on what was done. The lines of the log are
@@ -656,11 +668,15 @@ class DocumentsTab(QWidget):
         self.b_demo.setToolTip(wording.DEMO_TIP)
         self.b_demo.clicked.connect(lambda _=False: self.add_demo())
         foot.addWidget(self.b_demo)
+        self.b_clear = QPushButton(wording.REMOVE_ALL)          # in sight only while there are documents: to start afresh
+        self.b_clear.setToolTip(wording.REMOVE_ALL_TIP)
+        self.b_clear.clicked.connect(lambda _=False: self.remove_all())
+        foot.addWidget(self.b_clear)
         self.folder_note = QLabel("", objectName="caption")     # what happened when files changed outside GRETA
         self.folder_note.setWordWrap(True)
         foot.addWidget(self.folder_note, 1)
         lay.addLayout(foot)
-        self._locked += [b, self.b_demo]
+        self._locked += [b, self.b_demo, self.b_clear]
         where = QHBoxLayout()              # where the user's work is: in sight on the tab GRETA opens on
         kept = self.kept = QLabel(wording.working_folder_line(str(config.ROOT)), objectName="caption",
                                   textFormat=Qt.PlainText)
@@ -815,6 +831,40 @@ class DocumentsTab(QWidget):
                                 QMessageBox.No) == QMessageBox.Yes:
             self.reanalyse.emit(doc["id"])
 
+    def remove_all(self):
+        """Start afresh: every document's file goes to the Trash, and its row and everything read
+        from it go from the database, as `remove` does for one. Settings, instructions, the log and
+        written reports stay. A file that cannot be moved stays listed; nothing is deleted for good."""
+        if self._busy or pipeline.RunLock().in_use():
+            QMessageBox.information(self, wording.REMOVE_ALL_TITLE, wording.REMOVE_ALL_RUNNING)
+            return
+        docs = dbm.documents(self.con)
+        if not docs:
+            return
+        laws = sum(d["kind"] == "regulation" for d in docs)
+        read = any(dbm.removal_effects(self.con, d["id"])[0] for d in docs)
+        if QMessageBox.question(self, wording.REMOVE_ALL_TITLE,
+                                wording.remove_all_question(laws, len(docs) - laws, read, TRASH),
+                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        left, gone = 0, set()
+        for d in docs:
+            path = dbm.doc_abspath(d["relpath"])
+            if path.is_file() and not move_to_trash(path):
+                left += 1                       # stays listed, with what was read from it
+                continue
+            try:
+                dbm.remove_document(self.con, d["id"])
+            except sqlite3.OperationalError:    # the file is gone: Rescan takes the row, and asks first
+                self.con.rollback()
+                self.b_rescan.show()
+            gone.add(d["relpath"])
+        if self._fingerprint is not None:       # these files are no news to the folder watch
+            self._fingerprint = tuple(f for f in self._fingerprint if f[0] not in gone)
+        self.folder_note.setText(wording.removed_all_note(len(docs), left, TRASH))
+        activity.note(wording.log_removed_all(laws, len(docs) - laws))
+        self.refresh()
+
     def remove(self, kind):
         """A document that should not be here: its file goes to the Trash, its row and everything
         read from it go from the database."""
@@ -960,7 +1010,9 @@ class DocumentsTab(QWidget):
                 if d["id"] == cur:
                     tree.setCurrentItem(it)
         self._loading = False
-        self.b_demo.setVisible(not dbm.documents(self.con))     # never beside documents of the user's own
+        listed = bool(dbm.documents(self.con))
+        self.b_demo.setVisible(not listed)      # never beside documents of the user's own
+        self.b_clear.setVisible(listed)
         self._highlight_changed()
         self.refresh_status()
         self.changed.emit()
@@ -972,18 +1024,15 @@ class DocumentsTab(QWidget):
         seen = {}                                         # kind → (listed, ticked, ticked but not ready)
         for kind, tree in self.trees.items():
             docs = {d["id"]: d for d in dbm.documents(self.con, kind)}
-            table = "requirements" if kind == "regulation" else "commitments"
             ticked = not_ready = 0
             for i in range(tree.topLevelItemCount()):
                 it = tree.topLevelItem(i)
                 d = docs.get(it.data(0, Qt.UserRole))
                 if d is None:
                     continue
-                n = self.con.execute(f"SELECT COUNT(*) FROM {table} WHERE doc_id=?", (d["id"],)).fetchone()[0]
                 bad = bool(d["scanned"])
+                text, done = doc_state(self.con, d, kind)
                 if kind == "regulation":
-                    st = pipeline.law_status(self.con, d)
-                    text, done = wording.law_status_text(st, n, bad), st == "ready"
                     it.setText(3, wording.STANDING_SHORT[d["standing"] or config.LAW])
                     it.setToolTip(3, wording.STANDING_TIP)
                     it.setToolTip(2, "" if bad else " ".join(x for x in (
@@ -992,8 +1041,6 @@ class DocumentsTab(QWidget):
                         ticked += 1
                         not_ready += not done
                 else:
-                    st = pipeline.esia_status(self.con, d)
-                    text, done = wording.esia_status_text(st, n, bad), st == "analysed"
                     it.setToolTip(2, "" if bad else self._reading_tip(d))
                     ticked += bool(d["selected"] and not bad)
                 it.setText(1, str(d["pages"] or ""))
@@ -1064,11 +1111,14 @@ class AnalysisTab(QWidget):
     and found, what is left and how long that takes; the table is looked at afresh for
     every document of a run, so after a run it is the overview of what was done.
     The table opens as three lines, the two parts and what they come to; a click on the line
-    of a part shows its steps. "Run analysis" does both parts; "Prepare laws only" does the
-    first alone and needs no ESIA; "Read or analyse again" opens the two things that can be
-    done once more, and each asks first."""
+    of a part shows its steps. Under it, “What to run” is one frame with what a run is to do
+    and the button that starts it: a box for each part with its documents and their ticks
+    (those of the Documents tab). "Run analysis" does what is ticked; with “Analyse the ESIA
+    reports” unticked it prepares the laws alone and needs no ESIA. "Read or analyse again"
+    opens the two things that can be done once more, and each asks first."""
     finished = Signal()
     running = Signal(bool)
+    stopping = Signal()                  # Stop was pressed: the run ends after the model call in progress
     state = Signal(str)                  # for the window's header, seen from every tab: running, finished… ("" = neither)
 
     def __init__(self, con, docs: DocumentsTab):
@@ -1083,7 +1133,17 @@ class AnalysisTab(QWidget):
         self._est: pipeline.Estimate | None = None
         self._open: set[str] = set()         # the parts of the table whose steps are shown: "law", "esia"
         self._bands: dict[int, str] = {}     # row of the table → the part it is the line of
-        lay = QVBoxLayout(self)
+        # The tab scrolls when the window is lower than what it holds (both parts of the table
+        # open, and the lists of “What to run”): nothing is drawn over anything else. “Next step”
+        # stays in sight at the foot, outside what scrolls.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
+        outer.addWidget(scroll, 1)
+        self._outer = outer
+        page = QWidget()
+        scroll.setWidget(page)
+        lay = QVBoxLayout(page)
         box = PageBox(wording.PAGE_ANALYSIS[0], *map(esc, wording.PAGE_ANALYSIS[1:]))
         self.sel_label = Wrapped()                       # what is ticked: the last line of the box
         self.sel_label.setTextFormat(Qt.RichText)        # the line has no tags when nothing is ticked
@@ -1131,21 +1191,48 @@ class AnalysisTab(QWidget):
         row.addStretch()
         self.btn_est = QPushButton("Update estimate")
         self.btn_est.clicked.connect(lambda _=False: self.update_estimate())
-        self.btn_prepare = QPushButton("Prepare laws only")
-        self.btn_prepare.setToolTip("Reads the ticked laws that are not ready yet. No ESIA is needed. Each law is "
-                                    "read once; the result is kept and reused for every ESIA.")
-        self.btn_prepare.clicked.connect(lambda _=False: self.start(laws_only=True))
         self.btn_run = QPushButton("▶  Run analysis")
         self.btn_run.setProperty("primary", True)
-        self.btn_run.setToolTip("Reads any ticked law that is not ready yet, then analyses each ticked ESIA "
-                                "against the ticked laws.")
-        self.btn_run.clicked.connect(lambda _=False: self.start())
-        self.btn_cancel = QPushButton("Cancel")
+        self.btn_run.setToolTip(wording.RUN_TIP)
+        self.btn_run.clicked.connect(lambda _=False: self.start(laws_only=not self.part["eia"].isChecked()))
+        self.btn_cancel = QPushButton(wording.STOP, objectName="stopButton")
+        self.btn_cancel.setToolTip(wording.STOP_TIP)
         self.btn_cancel.setEnabled(False)
         self.btn_cancel.clicked.connect(lambda _=False: self.cancel())
-        for b in (self.btn_est, self.btn_prepare, self.btn_run, self.btn_cancel):
+        for b in (self.btn_est, self.btn_run, self.btn_cancel):
             row.addWidget(b)
-        lay.addLayout(row)
+        # What to run, in one frame with the button that runs it: a box for each part, and under it
+        # the documents with their ticks (the same ticks as on the Documents tab). Analysing an ESIA
+        # needs prepared laws, so the box of the laws is held on while the ESIAs are ticked.
+        self.choice = QGroupBox(wording.RUN_TITLE)
+        cv = QVBoxLayout(self.choice)
+        cols = QHBoxLayout()
+        self.part: dict[str, QCheckBox] = {}
+        self.pick: dict[str, QTreeWidget] = {}
+        self._filling = False
+        for kind in ("regulation", "eia"):
+            col = QVBoxLayout()
+            box = QCheckBox(wording.PART[kind])
+            box.setChecked(True)
+            box.setToolTip(wording.PART_TIP[kind])
+            box.toggled.connect(lambda _on: self._parts_changed())
+            tree = QTreeWidget()
+            tree.setColumnCount(2)
+            tree.setHeaderLabels(wording.RUN_COLUMNS[kind])
+            tree.setRootIsDecorated(False)
+            tree.setUniformRowHeights(True)
+            tree.header().setStretchLastSection(False)
+            tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
+            tree.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+            tree.setMaximumHeight(120)                  # about four documents; more scroll
+            tree.itemChanged.connect(self._pick_changed)
+            col.addWidget(box)
+            col.addWidget(tree)
+            cols.addLayout(col, 1)
+            self.part[kind], self.pick[kind] = box, tree
+        cv.addLayout(cols)
+        cv.addLayout(row)
+        lay.addWidget(self.choice)
         self.outcome = Outcome()                # shown when a run has ended, in place of the two below
         lay.addWidget(self.outcome)
         self.step_label = QLabel("Idle")
@@ -1165,12 +1252,30 @@ class AnalysisTab(QWidget):
         self.log.setMinimumHeight(44)           # gives way first when the window is short
         self.log.setPlainText("\n".join(activity.tail()))
         self.log.verticalScrollBar().setValue(self.log.verticalScrollBar().maximum())
+        # A line over the log is a switch, as the parts of the table are: the log is hidden until it
+        # is asked for, and the line then says what happened last, so nothing passes unseen.
+        self.log_head = QPushButton()
+        self.log_head.setFlat(True)
+        self.log_head.setIconSize(QSize(14, 14))
+        self.log_head.setCursor(Qt.PointingHandCursor)
+        self.log_head.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)   # as wide as the tab, whatever the line says
+        self.log_head.setStyleSheet("QPushButton { text-align: left; padding: 2px 4px; border: none; }")
+        self.log_head.clicked.connect(lambda _=False: self._show_log(not self.log.isVisible()))
+        self._log_last = activity.tail()[-1] if activity.tail() else ""
         self._lines = LogLines(self)            # a line may come from the thread of a run: it crosses over as a signal
         self._lines.line.connect(self.log.appendPlainText, Qt.QueuedConnection)    # in the order they were written, whichever thread wrote them
+        self._lines.line.connect(self._log_line, Qt.QueuedConnection)
         activity.listen(self._lines.line.emit)
-        lay.addWidget(self.log, 1)
+        lay.addWidget(self.log_head)
+        lay.addWidget(self.log, 1000)
+        lay.addStretch(1)                       # takes the room the log leaves when it is hidden
+        self._show_log(False)
         self.next = NextStep()
-        lay.addWidget(self.next)
+        nl = QHBoxLayout()                      # the same margins as the page above it
+        m = lay.contentsMargins()
+        nl.setContentsMargins(m.left(), 0, m.right(), m.bottom())
+        nl.addWidget(self.next)
+        self._outer.addLayout(nl)
         self._est_current = False               # is self._est the estimate for what is ticked now?
         self._step, self._t0 = None, 0.0
         self._count = pipeline.CallCount()      # the calls answered for the document in progress, over the rounds of its step
@@ -1195,33 +1300,95 @@ class AnalysisTab(QWidget):
     def _selection_changed(self):
         laws, ready, esias, bad = self._counts()
         self.sel_label.setText(wording.selection_line(laws, ready, esias, bad))
+        self._fill_lists()
         self._updating()
         self._est_current = False
-        self._update_buttons(laws > ready)
+        self._update_buttons()
         self._update_next()
         self._est_timer.start()
+
+    # ------------------------------------------------------------ what to run
+    def _fill_lists(self):
+        """The two lists of “What to run” from the database: every document, its tick and its status."""
+        self._filling = True                    # setCheckState fires itemChanged
+        for kind, tree in self.pick.items():
+            top = tree.verticalScrollBar().value()
+            tree.clear()
+            for d in dbm.documents(self.con, kind):
+                text, done = doc_state(self.con, d, kind)
+                it = QTreeWidgetItem([d["title"], text])
+                it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+                it.setCheckState(0, Qt.Checked if d["selected"] else Qt.Unchecked)
+                it.setData(0, Qt.UserRole, d["id"])
+                it.setToolTip(0, d["title"])
+                it.setForeground(1, QColor(theme.TEXT if done and not d["scanned"] else theme.MUTED))
+                tree.addTopLevelItem(it)
+            tree.verticalScrollBar().setValue(top)
+        self._filling = False
+
+    def _pick_changed(self, item, _col):
+        """A document ticked or unticked here is ticked or unticked on the Documents tab too."""
+        if self._filling:
+            return
+        on = item.checkState(0) == Qt.Checked
+        if not self.docs._select(item.data(0, Qt.UserRole), on):
+            self._filling = True
+            item.setCheckState(0, Qt.Unchecked if on else Qt.Checked)
+            self._filling = False
+            return
+        QTimer.singleShot(0, self.docs.refresh)  # both tabs from the database; not from inside the list's own signal
+
+    def _parts_changed(self):
+        """The box of the laws is held on while the ESIAs are ticked: an ESIA is compared with prepared laws."""
+        esias = self.part["eia"].isChecked()
+        if esias and not self.part["regulation"].isChecked():
+            self.part["regulation"].blockSignals(True)
+            self.part["regulation"].setChecked(True)
+            self.part["regulation"].blockSignals(False)
+        self.part["regulation"].setToolTip(wording.PART_LAWS_HELD if esias else wording.PART_TIP["regulation"])
+        self._update_buttons()
+        self._update_next()
+        self._est_current = False
+        self._est_timer.start()
+
+    def _chosen(self) -> tuple[list[int], list[int]]:
+        """(laws, ESIA reports) a press on “Run analysis” would run: the ticked ones, and no ESIA
+        when “Analyse the ESIA reports” is not ticked."""
+        e = self.docs.selected("eia") if self.part["eia"].isChecked() else []
+        return self.docs.selected("regulation"), e
 
     def _update_next(self):
         """The foot of the tab: press Run, wait, or go on to the results."""
         laws, ready, esias, _bad = self._counts()
+        if not self.part["eia"].isChecked():
+            esias = 0
         todo = self._est.esias_todo if self._est is not None and self._est_current else None
         self.next.show_step(wording.next_analysis(laws, ready, esias, todo, self._running, self._laws_only))
 
-    def _update_buttons(self, laws_to_read: bool | None = None):
-        if laws_to_read is None:
-            laws, ready, _e, _b = self._counts()
-            laws_to_read = laws > ready
-        self.btn_prepare.setEnabled(not self._running and laws_to_read)
-        self.btn_run.setEnabled(not self._running)
-        self.btn_again.setEnabled(not self._running)
-        self.btn_cancel.setEnabled(self._running)
+    def _update_buttons(self):
+        idle, esias = not self._running, self.part["eia"].isChecked()
+        self.part["eia"].setEnabled(idle)
+        self.part["regulation"].setEnabled(idle and not esias)
+        self.pick["regulation"].setEnabled(idle and self.part["regulation"].isChecked())
+        self.pick["eia"].setEnabled(idle and esias)
+        for tree in self.pick.values():       # while a run goes on its documents are fixed: the table has the room
+            tree.setVisible(idle)
+        anything = esias or self.part["regulation"].isChecked()
+        self.btn_run.setEnabled(idle and anything)
+        self.btn_run.setToolTip(wording.RUN_TIP if anything else wording.NOTHING_TO_RUN)
+        self.btn_again.setEnabled(idle)
+        self.btn_cancel.setEnabled(self._running and not (self.worker and self.worker.cancel.is_set()))
+        if not self._running:
+            self.btn_cancel.setText(wording.STOP)
 
     # ------------------------------------------------------------------ estimate
     def update_estimate(self):
         if self._ethread is not None and self._ethread.isRunning():
             self._est_pending = True      # one at a time; re-run when it returns
             return
-        r, e = self.docs.selected("regulation"), self.docs.selected("eia")
+        r, e = self._chosen()
+        if self._running and self.worker is not None:   # the table follows the run that goes on, whatever is ticked
+            r, e = self.worker.reg_ids, self.worker.eia_ids
         # What the run that is going on does from the start is asked of the model anew: stored
         # answers are then not "kept", and the table counts the work.
         on = self._running and self.worker is not None
@@ -1259,6 +1426,28 @@ class AnalysisTab(QWidget):
         if kind:
             self._open ^= {kind}
             self._render_estimate()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._log_line("")                      # the newest line is cut to the width there is
+
+    def _show_log(self, on: bool):
+        """Show the whole log, or hide it and let the line over it say what happened last."""
+        self.log.setVisible(on)
+        if on:
+            self.log.verticalScrollBar().setValue(self.log.verticalScrollBar().maximum())
+        self._log_line(self._log_last)
+
+    def _log_line(self, line: str):
+        """The line over the log: its name, and while it is hidden the newest line in it."""
+        self._log_last = line or self._log_last
+        shown = self.log.isVisible()
+        last = " ".join(self._log_last.split())
+        text = wording.LOG_HEAD if shown or not last else f"{wording.LOG_HEAD}   ·   {last}"
+        width = max(200, self.width() - 90)     # the tab's width: the line's own is not settled until it is shown
+        self.log_head.setText(self.log_head.fontMetrics().elidedText(text, Qt.ElideRight, width))
+        self.log_head.setIcon(mark("minus" if shown else "plus"))
+        self.log_head.setToolTip(wording.LOG_HIDE if shown else f"{wording.LOG_SHOW}\n\n{wording.LOG_TIP}")
 
     def _turn(self):
         """One turn of the wheel before the step that is running; nothing else in the table is drawn anew."""
@@ -1399,7 +1588,7 @@ class AnalysisTab(QWidget):
     # ----------------------------------------------------------------------- run
     def start(self, laws_only: bool = False, only_law: int | None = None, only_esia: int | None = None,
               reread: bool = False, force: bool = False):
-        """Run analysis (both parts), Prepare laws only, read one law again (`only_law`), or analyse
+        """Run analysis (both parts, or the laws alone: `laws_only`), read one law again (`only_law`), or analyse
         one ESIA again against the ticked laws (`only_esia`). From “Read or analyse again”: the
         ticked laws read from the start (`reread`, with `laws_only`), or every step for the ticked
         ESIA reports done again (`force`); both ask first."""
@@ -1413,13 +1602,13 @@ class AnalysisTab(QWidget):
         elif laws_only:
             e, force = [], False
         if not r:
-            QMessageBox.information(self, "No law ticked", "Tick at least one law on the Documents tab. "
+            QMessageBox.information(self, "No law ticked", "Tick at least one law under “Prepare the laws”. "
                                     "An ESIA is always analysed against the ticked laws.")
             return
         if not laws_only and not e:
             QMessageBox.information(self, "No ESIA report ticked",
-                                    "Run analysis needs at least one ticked ESIA report. To read the ticked laws now "
-                                    "and add ESIA reports later, press “Prepare laws only”.")
+                                    "Tick at least one ESIA report under “Analyse the ESIA reports”. To read the "
+                                    "ticked laws now and add ESIA reports later, untick “Analyse the ESIA reports”.")
             return
         if not config.model_for(config.load_settings(), "extract"):
             QMessageBox.warning(self, "No model", "Choose a model on the Settings tab first.")
@@ -1469,7 +1658,9 @@ class AnalysisTab(QWidget):
         if self.worker and self._running:
             self.worker.cancel.set()
             self.btn_cancel.setEnabled(False)
-            self.step_label.setText("Cancelling after the current model call…")
+            self.btn_cancel.setText(wording.STOPPING)
+            self.stopping.emit()
+            self.step_label.setText(wording.STOPPING_LINE)
             activity.note(wording.LOG_CANCEL)
 
     def _progress(self, step, done, total, label):
@@ -1482,6 +1673,7 @@ class AnalysisTab(QWidget):
             self._step, self._t0 = (step, label), time.time()
         if another:
             self.docs.refresh_status()         # laws turn "Ready" one by one while a long run goes on
+            self._fill_lists()                 # … here too
             self._est_timer.start()            # … and the table above is worked out again for this document
         # Between two such looks the table counts down by itself with every call that comes back.
         self._run = {"step": step, "done": answered, "total": of,
@@ -2710,6 +2902,18 @@ class MainWindow(QMainWindow):
         about.clicked.connect(self.about)
         hl.addWidget(about)
         hl.addSpacing(8)
+        # Stop, in sight from every tab while a run goes on: the same as Stop on the Analysis tab.
+        stop = QPushButton(wording.STOP, objectName="quitLink")
+        stop.setCursor(Qt.PointingHandCursor)
+        stop.setFocusPolicy(Qt.TabFocus)
+        stop.setToolTip(wording.STOP_TIP)
+        stop.clicked.connect(lambda _=False: self.analysis.cancel())
+        stop.hide()
+        self.analysis.running.connect(lambda on: (stop.setText(wording.STOP), stop.setEnabled(True), stop.setVisible(on)))
+        self.analysis.stopping.connect(lambda: (stop.setText(wording.STOPPING), stop.setEnabled(False)))
+        hl.addWidget(stop)
+        hl.addSpacing(8)
+        self.stop_head = stop
         leave = QPushButton("Quit", objectName="quitLink")      # the same way out as the window's own close button
         leave.setCursor(Qt.PointingHandCursor)
         leave.setFocusPolicy(Qt.TabFocus)                        # never holds the keyboard unless it is tabbed to
@@ -2790,8 +2994,59 @@ def install_excepthook():
     sys.excepthook = hook
 
 
+def instance_name(folder: Path, user: str) -> str:
+    """The name one GRETA answers to, per working folder and user: a second GRETA on the same
+    folder finds the first by it. Two GRETAs on one folder would share its database and its log."""
+    import hashlib
+    key = f"{user}\n{str(folder.resolve()).lower() if sys.platform == 'win32' else folder.resolve()}"
+    return "GRETA-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:20]
+
+
+def already_open(name: str) -> bool:
+    """Is a GRETA already open on this working folder? If so it is asked to show its window, and
+    this start is to end there."""
+    from PySide6.QtNetwork import QLocalSocket
+    other = QLocalSocket()
+    other.connectToServer(name)
+    if not other.waitForConnected(700):
+        return False
+    if sys.platform == "win32":             # Windows lets the window come to the front only with this start's leave
+        import ctypes
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)
+    other.write(b"show")
+    other.flush()
+    other.waitForBytesWritten(700)
+    other.disconnectFromServer()
+    return True
+
+
+def answer_later_starts(name: str, window: QMainWindow):
+    """Listen for a later start of GRETA on this working folder, and show this window to it."""
+    from PySide6.QtNetwork import QLocalServer
+    server = QLocalServer(window)
+    server.setSocketOptions(QLocalServer.UserAccessOption)
+    if not server.listen(name):
+        QLocalServer.removeServer(name)     # left behind by a GRETA that did not end in order (Mac, Linux)
+        server.listen(name)
+
+    def show():
+        while server.hasPendingConnections():
+            server.nextPendingConnection().deleteLater()
+        if window.isMinimized():
+            window.showNormal()
+        window.show()
+        window.raise_()
+        window.activateWindow()
+    server.newConnection.connect(show)
+    return server
+
+
 def main():
     app = QApplication(sys.argv)
+    import getpass
+    name = instance_name(config.ROOT, getpass.getuser())
+    if already_open(name):                  # one GRETA at a time on a working folder: that one is shown instead
+        sys.exit(0)
     icon = Path(getattr(sys, "_MEIPASS", "")) / "GRETA.ico"     # the Windows app (tools/build_windows.py) carries it;
     if sys.platform == "win32" and icon.is_file():              # a Mac app's windows need none
         app.setWindowIcon(QIcon(str(icon)))
@@ -2810,4 +3065,5 @@ def main():
     app.aboutToQuit.connect(lambda: activity.note(wording.LOG_CLOSED))
     w = MainWindow()
     w.show()
+    w._only = answer_later_starts(name, w)
     sys.exit(app.exec())

@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from . import instructions, lang, lawtext, pdf_text, wording
+from . import extract, instructions, lang, lawtext, pdf_text, wording
 from .config import GUIDANCE, REPORTS_DIR, ROOT, load_settings, logo_file, model_for
 from .extract import PROFILE_LABELS
 from .gap import LAW_REASON_PREFIX as LAW_PREFIX
@@ -154,7 +154,10 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
         law = pdf_text.reading(pdf_text.page_states(r["relpath"], r["sha"]), by)
         if law["pages"] and law["scan"] + len(law["ocr"]) >= 0.5 * law["pages"]:
             scanned_laws.append(r["title"])
-    return {"doc": dict(doc), "facts": facts, "profile": profile, "coords": coords, "summary": summ["text"] if summ else "",
+    code = own.get("language", lang.DEFAULT)
+    documents = _documents(con, dict(doc), reading, [x["id"] for x in selected], {x["law"] for x in idle},
+                           lang.get(code), by)
+    return {"doc": dict(doc), "documents": documents, "facts": facts, "profile": profile, "coords": coords, "summary": summ["text"] if summ else "",
             "findings": findings, "n_looked": n_looked,
             "guide": guide,                 # what came of the guidelines and standards; None when none was selected
             "n_looked_all": sum(1 for f in every if f["method"] == "report"), "n_compared_all": len(every),
@@ -169,6 +172,46 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
             "settings": settings, "date": dt.date.today().isoformat(),
             "models": sorted({model_for(settings, "extract"), model_for(settings, "reason"),
                               by if reading["ocr"] else ""} - {""})}       # … and the model that read scanned pages
+
+
+def _documents(con, esia: dict, reading: dict, law_ids: list[int], idle: set[str], language, by: str) -> list[dict]:
+    """The account of each document of the analysis (section 7): the ESIA report, then the laws,
+    guidelines and standards it was made against. Each: title, what it was read as, the pages
+    read, what was found, and notes for the reviewer — what GRETA otherwise says only while it
+    runs (a law that reads like a guideline, a document in another language than the one chosen)
+    and what it knows of the pages. `language` is the one the analysis was made in."""
+    out = []
+
+    def notes(d, r, kind, n, compared=None):
+        step = "commitments" if kind == "eia" else "requirements"
+        read = con.execute("SELECT 1 FROM step_state WHERE doc_id=? AND step=?", (d["id"], step)).fetchone()
+        pages = pdf_text.load_pages(d["relpath"], d["sha"]) if not d["scanned"] else []
+        text = " ".join(pages[:12])
+        looks = lang.guess(text) if text else None
+        is_law = kind == "law"
+        return wording.doc_notes(
+            unreadable=bool(d["scanned"]), left_out=r["unsure"] + r["not_read"], kind=kind,
+            scanned=kind != "eia" and bool(r["pages"]) and r["scan"] + len(r["ocr"]) >= 0.5 * r["pages"],
+            advice=extract.reads_as_guidance(pages, language) if is_law and pages else None,
+            looks=lang.get(looks).name if looks and looks != language.code else "", chosen=language.name,
+            nothing=bool(read) and not d["scanned"] and n == 0,        # read, and nothing in it: not merely not read yet
+            idle=d["title"] in idle)
+
+    n = con.execute("SELECT COUNT(*) FROM commitments WHERE doc_id=?", (esia["id"],)).fetchone()[0]
+    out.append({"title": esia["title"], "read_as": wording.READ_AS["eia"], "pages": wording.doc_pages(reading),
+                "found": wording.doc_found("eia", n), "notes": notes(esia, reading, "eia", n)})
+    if law_ids:
+        q = ",".join("?" * len(law_ids))
+        for d in con.execute(f"SELECT * FROM documents WHERE id IN ({q}) ORDER BY title", law_ids).fetchall():
+            d = dict(d)
+            r = pdf_text.reading(pdf_text.page_states(d["relpath"], d["sha"]), by)
+            kind = "guidance" if d["standing"] == GUIDANCE else "law"
+            n = con.execute("SELECT COUNT(*) FROM requirements WHERE doc_id=?", (d["id"],)).fetchone()[0]
+            compared = con.execute("SELECT COUNT(*) FROM gaps g JOIN requirements r ON r.id=g.req_id "
+                                   "WHERE g.eia_id=? AND r.doc_id=?", (esia["id"], d["id"])).fetchone()[0]
+            out.append({"title": d["title"], "read_as": wording.READ_AS[kind], "pages": wording.doc_pages(r),
+                        "found": wording.doc_found(kind, n, compared), "notes": notes(d, r, kind, n)})
+    return out
 
 
 def _laws_of(con, eia_id: int) -> tuple[list[dict], list[dict], int]:
@@ -696,6 +739,13 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
               *[Paragraph(escape(line), B) for line in used[:cut]],
               *([KeepTogether([Paragraph(escape(line), B) for line in used[cut:]])]        # the heading stays
                 if d["idle"] else []),                                                     # with its laws
+              KeepTogether([                    # the heading never stands alone at the foot of a page
+                  Paragraph(wording.DOCS_HEADING, H2), Paragraph(escape(wording.DOCS_INTRO), B), Spacer(1, 1 * mm),
+                  table([[P(h, Sb) for h in wording.DOCS_COLUMNS]]
+                        + [[P(x["title"], S), P(x["read_as"], S), P(x["pages"], S), P(x["found"], S),
+                            Paragraph("<br/>".join(escape(n) for n in x["notes"]) or "—", S)] for x in d["documents"]],
+                        [72, 30, 32, 36, 91])]),
+              Spacer(1, 3 * mm),
               Paragraph("Produced with GRETA (Gap and Risk Evaluation Tool for environmental Assessments). Models: " + escape(", ".join(d["models"]) or "—"), B),
               Spacer(1, 2 * mm), Paragraph(f"<i>{escape(DISCLAIMER)}</i>", B)]
     pdf = BaseDocTemplate(str(out), pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm,
@@ -886,6 +936,16 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
         doc.add_paragraph(para)
     for line in laws_text(d):
         doc.add_paragraph(line)
+    doc.add_heading(wording.DOCS_HEADING, 2)
+    doc.add_paragraph(wording.DOCS_INTRO)
+    t = doc.add_table(rows=1, cols=len(wording.DOCS_COLUMNS))
+    t.style = "Light Grid"
+    for i, h in enumerate(wording.DOCS_COLUMNS):
+        t.rows[0].cells[i].text = h
+    for x in d["documents"]:
+        r = t.add_row().cells
+        r[0].text, r[1].text, r[2].text, r[3].text = x["title"], x["read_as"], x["pages"], x["found"]
+        r[4].text = "\n".join(x["notes"]) or "—"
     doc.add_paragraph("Produced with GRETA (Gap and Risk Evaluation Tool for environmental Assessments). Models: " + (", ".join(d["models"]) or "—"))
     p = doc.add_paragraph(DISCLAIMER)
     p.runs[0].italic = True
