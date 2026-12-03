@@ -82,6 +82,9 @@ Filename: "{app}\GRETA.exe"; Parameters: "--add-demo"; StatusMsg: "Adding the de
 Filename: "{app}\GRETA.exe"; Description: "{cm:LaunchProgram,GRETA}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  Replaced: String;                                     // the version found installed, for the last page before installing
+
 // A page of its own after the first one, shown only when GRETA is installed already (in the way
 // this installation is made: for this user, or for everyone): which version, where, and that its
 // program is replaced. [InstallDelete] and [Files] above are what replaces it.
@@ -113,6 +116,7 @@ begin
     Caption := 'A newer version of GRETA was found';
     Does := 'Setup removes that newer version and installs the older GRETA {#AppVersion} in its place.';
   end;
+  Replaced := Version;
   Found := 'GRETA ' + Version + ' is installed on this computer.';
   if RegQueryStringValue(HKA, Key, 'Inno Setup: App Path', Folder) then
     Found := 'GRETA ' + Version + ' is installed in this folder:' + #13#10#13#10 + Folder;
@@ -153,4 +157,34 @@ begin
   if StringChangeEx(Page, Next, Text + #13#10#13#10 + Next, True) = 0 then
     Page := Page + #13#10#13#10 + Text;
   WizardForm.WelcomeLabel2.Caption := Page;
+end;
+
+// The last page before installing ("Ready to Install") says what will be done, whether or not the
+// folder was asked for: Setup's own summary names the folder only when its page was shown, and then
+// left only the optional tasks, which read like a list cut off.
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+var
+  S: String;
+begin
+  S := 'GRETA {#AppVersion} will be installed in this folder:' + NewLine + Space + ExpandConstant('{app}') + NewLine;
+  if Replaced <> '' then
+    S := S + Space + '(GRETA ' + Replaced + ', which is there now, is removed first)' + NewLine;
+  S := S + NewLine;
+  if IsAdminInstallMode then
+    S := S + 'Installed for: every user of this computer' + NewLine + NewLine
+  else
+    S := S + 'Installed for: you only' + NewLine + NewLine;
+  S := S + 'Start menu: GRETA' + NewLine + NewLine;
+  S := S + 'Your work (laws, reports, results, settings):' + NewLine;
+  if IsAdminInstallMode then
+    S := S + Space + 'a folder GRETA in each user''s Documents folder' + NewLine
+  else
+    S := S + Space + ExpandConstant('{userdocs}\GRETA') + NewLine;
+  S := S + Space + 'Installing and uninstalling leave it as it is.' + NewLine;
+  if MemoTasksInfo <> '' then
+    S := S + NewLine + MemoTasksInfo + NewLine
+  else
+    S := S + NewLine + 'No desktop shortcut and no demonstration documents were chosen.' + NewLine;
+  Result := S;
 end;

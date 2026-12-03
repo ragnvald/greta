@@ -1,7 +1,7 @@
 """Tests never depend on the settings of the person running them."""
 import pytest
 
-from greta import config, instructions, lang, pdf_text, pipeline
+from greta import config, instructions, lang, llm, pdf_text, pipeline
 
 
 @pytest.fixture(autouse=True)
@@ -34,3 +34,9 @@ def _pieces_of_the_standard_size(monkeypatch):
     one test to the next: the tests give the same file names other texts."""
     monkeypatch.setattr(config, "chunk_chars", lambda: config.DEFAULTS["llm"]["chunk_chars"])
     monkeypatch.setattr(pipeline, "_hints", {})
+
+
+@pytest.fixture(autouse=True)
+def _no_model_server_asked(monkeypatch):
+    """A report asks the model server what it knows of its models; tests never ask a server."""
+    monkeypatch.setattr(llm, "model_details", lambda settings, model: None)

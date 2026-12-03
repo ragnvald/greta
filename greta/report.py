@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from . import extract, instructions, lang, lawtext, pdf_text, wording
+from . import __version__, extract, instructions, lang, lawtext, pdf_text, wording
 from .config import GUIDANCE, REPORTS_DIR, ROOT, load_settings, logo_file, model_for
 from .extract import PROFILE_LABELS
 from .gap import LAW_REASON_PREFIX as LAW_PREFIX
@@ -177,7 +177,31 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
             "reading": reading, "scanned_laws": scanned_laws, "own_instructions": [k for k in instructions.ORDER if k in own],
             "settings": settings, "date": dt.date.today().isoformat(),
             "models": sorted({model_for(settings, "extract"), model_for(settings, "reason"),
-                              by if reading["ocr"] else ""} - {""})}       # … and the model that read scanned pages
+                              by if reading["ocr"] else ""} - {""}),       # … and the model that read scanned pages
+            "model_roles": _model_roles(settings, by if reading["ocr"] else "")}
+
+
+def _model_roles(settings: dict, reader: str) -> list[tuple[str, list[str]]]:
+    """Each model of the report with what it did: read the documents, judge, read scanned pages."""
+    roles: dict[str, list[str]] = {}
+    for role, name in (("extract", model_for(settings, "extract")), ("reason", model_for(settings, "reason")),
+                       ("ocr", reader)):
+        if name:
+            roles.setdefault(name, []).append(role)
+    return list(roles.items())
+
+
+def models_text(d: dict, details=None) -> list[str]:
+    """A paragraph on each model of the report (section 7). `details` asks the service about a
+    model (llm.model_details); it is asked once per report, when the report is written."""
+    from urllib.parse import urlparse
+    from . import llm
+    s = d["settings"]["llm"]
+    ask = details or llm.model_details
+    host = (urlparse(s.get("base_url") or "").hostname or "").lower()
+    local = host in ("localhost", "127.0.0.1", "::1")
+    return [wording.model_paragraph(name, roles, s.get("provider", ""), local, ask(s, name))
+            for name, roles in d["model_roles"]]
 
 
 def _documents(con, esia: dict, reading: dict, law_ids: list[int], idle: set[str], language, by: str) -> list[dict]:
@@ -759,7 +783,10 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
                             Paragraph("<br/>".join(escape(n) for n in x["notes"]) or "—", S)] for x in d["documents"]],
                         [72, 30, 32, 36, 91])]),
               Spacer(1, 3 * mm),
-              Paragraph("Produced with GRETA (Gap and Risk Evaluation Tool for environmental Assessments). Models: " + escape(", ".join(d["models"]) or "—"), B),
+              KeepTogether([Paragraph(wording.MODELS_HEADING, H2), Paragraph(escape(wording.MODELS_INTRO), B),
+                            Spacer(1, 1 * mm)]),
+              *[x for para in models_text(d) for x in (Paragraph(escape(para), B), Spacer(1, 2 * mm))],
+              Paragraph(escape(wording.produced_with(__version__)), B),
               Spacer(1, 2 * mm), Paragraph(f"<i>{escape(DISCLAIMER)}</i>", B)]
     pdf = BaseDocTemplate(str(out), pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm,
                           bottomMargin=18 * mm, title=f"GAP report – {title}",
@@ -961,7 +988,11 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
         r = t.add_row().cells
         r[0].text, r[1].text, r[2].text, r[3].text = x["title"], x["read_as"], x["pages"], x["found"]
         r[4].text = "\n".join(x["notes"]) or "—"
-    doc.add_paragraph("Produced with GRETA (Gap and Risk Evaluation Tool for environmental Assessments). Models: " + (", ".join(d["models"]) or "—"))
+    doc.add_heading(wording.MODELS_HEADING, level=2)
+    doc.add_paragraph(wording.MODELS_INTRO)
+    for para in models_text(d):
+        doc.add_paragraph(para)
+    doc.add_paragraph(wording.produced_with(__version__))
     p = doc.add_paragraph(DISCLAIMER)
     p.runs[0].italic = True
     doc.save(out)

@@ -192,6 +192,32 @@ def test_the_report_gives_an_account_of_each_document(env, monkeypatch):
     assert report.build_docx(con, 3, tmp / "r.docx").stat().st_size > 2000
 
 
+def test_the_report_has_a_paragraph_on_each_model_and_says_greta_desktop(env, tmp_path):
+    con, _fake, tmp = env
+    assert run(con)[0]
+    s = {**SETTINGS, "llm": {**SETTINGS["llm"], "provider": "ollama", "base_url": "http://localhost:11434",
+                             "models": {"extract": "small:8b", "reason": "big:30b", "ocr": ""}}}
+    d = report.collect(con, 3, s)
+    assert d["model_roles"] == [("small:8b", ["extract"]), ("big:30b", ["reason"])]
+    asked = []
+    told = {"small:8b": {"family": "qwen3", "parameter_size": "8B", "quantization_level": "Q4_K_M"}}
+    paras = report.models_text(d, lambda llm, m: asked.append(m) or told.get(m))
+    assert asked == ["small:8b", "big:30b"]
+    assert paras[0].startswith("small:8b read the documents") and "8B parameters" in paras[0]
+    assert "did not leave that computer" in paras[0] and "word for word" in paras[0]
+    assert paras[1].startswith("big:30b made the judgements") and "did not tell GRETA" in paras[1]
+    assert 3 <= paras[1].count(". ") + 1 <= 5
+    same = report.collect(con, 3, {**s, "llm": {**s["llm"], "base_url": "http://10.0.0.5:11434",
+                                                "models": {"extract": "one", "reason": "one", "ocr": ""}}})
+    para, = report.models_text(same, lambda llm, m: None)
+    assert "it also made the judgements" in para and "another computer" in para
+    import docx
+    from greta import __version__
+    report.build_docx(con, 3, tmp_path / "m.docx")
+    text = " ".join(p.text for p in docx.Document(tmp_path / "m.docx").paragraphs)
+    assert "The language models" in text and f"Produced with GRETA desktop {__version__}" in text
+
+
 def test_text_that_cannot_be_seen_is_named_before_a_run_and_in_the_report(env, monkeypatch):
     con, _fake, tmp = env
     plain = (run(con), report.collect(con, 3, SETTINGS))[1]

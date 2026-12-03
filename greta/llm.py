@@ -393,6 +393,21 @@ def sees_pictures(llm: dict, model: str) -> bool | None:
         return None
 
 
+def model_details(llm: dict, model: str) -> dict | None:
+    """What the service says of a model: family, parameter size, quantization. Only Ollama
+    tells; None when it cannot be asked or does not answer (the report says so)."""
+    if llm.get("provider") != "ollama" or not model:
+        return None
+    try:
+        with httpx.Client(timeout=5) as c:
+            r = c.post(f"{llm['base_url'].rstrip('/')}/api/show", json={"model": model})
+            r.raise_for_status()
+            d = r.json().get("details") or {}
+        return {k: str(d[k]) for k in ("family", "parameter_size", "quantization_level") if d.get(k)} or None
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+        return None
+
+
 # ------------------------------------------------------- settings helpers
 RECOMMENDED_READER = "maternion/LightOnOCR-2:1b"     # small, made for reading pages; a name Ollama can fetch
 

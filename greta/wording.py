@@ -1686,6 +1686,60 @@ def standing_question(title: str, now: str, read: bool, used: int) -> str:
             + f"\n\nRead it as a {STANDING[other].lower()} instead?\n\n" + "\n".join("• " + x for x in then))
 
 
+# The report's account of the language models (section 7, after the documents): a paragraph
+# each, of what it did, where it ran, what the service says of it and how far its answers were
+# checked. From the settings as they are when the report is written.
+MODELS_HEADING = "The language models"
+MODELS_INTRO = ("The language models named in GRETA's settings when this report was written, and what each was "
+                "used for. A finding is only as good as the model that made it.")
+MODEL_ROLE = {
+    "extract": ("read the documents: it drew the requirements from the laws, the commitments from the ESIA "
+                "report and the project facts"),
+    "reason": ("made the judgements: which requirements an ESIA must answer, which of them apply to this "
+               "project and whether the report answers each, and it wrote the project summary"),
+    "ocr": "read the pages that are only a picture of text",
+}
+MODEL_CHECKED = {
+    "extract": ("What it drew from the documents was kept only when its quote stands word for word in the "
+                "text, so it cannot have added a requirement or a commitment that is not there; it can have "
+                "missed some."),
+    "reason": ("Its judgements were not checked by GRETA beyond the evidence it cited, which must stand in the "
+               "documents; they are what a reviewer should check first."),
+    "ocr": ("A page it read was used only when two readings of it, from two pictures, agreed, and a word the "
+            "readings had differently is shown as [?]."),
+}
+PROVIDER_NAME = {"ollama": "Ollama", "openai": "an OpenAI-compatible interface", "anthropic": "Anthropic's interface"}
+
+
+def model_paragraph(name: str, roles: list[str], provider: str, local: bool, details: dict | None) -> str:
+    """Three or four sentences on one model: what it did, where it ran, what the service says
+    of it, and how far its answers were checked."""
+    did = "; it also ".join(MODEL_ROLE[r] for r in roles if r in MODEL_ROLE)
+    out = [f"{name} {did}."]
+    via = PROVIDER_NAME.get(provider, provider)
+    if provider == "anthropic":
+        out.append("It is Anthropic's model, reached over the internet: the text of the documents was sent to Anthropic.")
+    elif local:
+        out.append(f"It ran through {via} on the computer that made the analysis, so the text of the documents "
+                   "did not leave that computer.")
+    else:
+        out.append(f"It was reached through {via} on another computer: the text of the documents was sent there.")
+    d = details or {}
+    said = [x for x in (f"of the {d['family']} family" if d.get("family") else "",
+                        f"with {d['parameter_size']} parameters" if d.get("parameter_size") else "",
+                        f"stored at {d['quantization_level']} precision" if d.get("quantization_level") else "") if x]
+    if said:
+        out.append("The service describes it as a model " + ", ".join(said) + ".")
+    else:
+        out.append("The service did not tell GRETA its size or family when the report was written.")
+    out += [MODEL_CHECKED[r] for r in roles if r in MODEL_CHECKED]
+    return " ".join(out)
+
+
+def produced_with(version: str) -> str:
+    return f"Produced with GRETA desktop {version} (Gap and Risk Evaluation Tool for environmental Assessments)."
+
+
 # The report's account of each document of the analysis (section 7): one row each, the ESIA
 # report first. What GRETA knows of a document and says elsewhere only while it runs.
 DOCS_HEADING = "The documents read"
