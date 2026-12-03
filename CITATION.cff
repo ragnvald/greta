@@ -14,6 +14,7 @@ authors:
     affiliation: Mindland Consulting
 version: 0.7.0
 date-released: "2026-12-03"
+doi: 10.5281/zenodo.24788697
 license: MIT
 repository-code: "https://github.com/ragnvald/greta"
 keywords:
