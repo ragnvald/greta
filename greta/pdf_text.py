@@ -561,6 +561,23 @@ def ink_share(page) -> float:
     return round(len(shades.translate(None, bytes(range(INK_DARK, 256)))) / max(len(shades), 1), 4)
 
 
+ECHO_WORDS = 8                # so many words in a row from the instruction: the model has repeated it
+
+
+def _runs(text: str) -> set[tuple]:
+    words = _WORD.findall((text or "").lower())
+    return {tuple(words[i:i + ECHO_WORDS]) for i in range(len(words) - ECHO_WORDS + 1)}
+
+
+def _echo(entry) -> bool:
+    """Did a model answer with its instruction instead of the page? A small page-reading model
+    does that on some pages, and does it both times, so the two answers agree."""
+    if not isinstance(entry, dict) or "again" not in entry:       # the OCR program is given no instruction
+        return False
+    asked = _runs(llm.READ_SYSTEM) | _runs(llm.READ_USER + " " + llm.READ_SYSTEM)
+    return any(asked & _runs(str(entry.get(k) or "")) for k in ("text", "first", "again"))
+
+
 def _few_words(entry) -> bool:
     try:
         return int(entry.get("words", 0)) < OCR_MIN_WORDS
@@ -571,7 +588,7 @@ def _few_words(entry) -> bool:
 def _measure(relpath: str, store: dict) -> bool:
     """Note the ink on every page that gave hardly a word and has not been measured (also on
     readings made before pages were measured). True when something was added."""
-    want = [k for k, e in store.items() if str(k).isdigit() and _few_words(e) and "ink" not in e]
+    want = [k for k, e in store.items() if str(k).isdigit() and (_few_words(e) or _echo(e)) and "ink" not in e]
     if not want:
         return False
     added = False
@@ -601,6 +618,9 @@ def _judge(entry) -> str:
     if not isinstance(entry, dict):
         return NOT_READ
     try:
+        if _echo(entry):                            # nothing of the page was read, however alike the answers
+            ink = entry.get("ink")
+            return PICTURE if ink is not None and float(ink) < INK_MIN else UNSURE      # blank, or to be looked at
         if int(entry.get("words", 0)) < OCR_MIN_WORDS:
             return UNSURE if _unread_writing(entry) else PICTURE
         need = 100 * MODEL_MIN_AGREE if "again" in entry else OCR_MIN_CONF     # read twice by a model, or once by the program
@@ -646,6 +666,8 @@ def ensure_ocr(relpath: str, sha: str, cancelled=lambda: False, workers: int = 1
         head = {"engine": ocr_engine(), "dpi": OCR_DPI, "lang": lang.current().tesseract}
     done: list[int] = []
     stopped: list[Exception] = []
+    if tick:
+        tick(0, len(todo))                                       # said at once: the first pages take a while
 
     def read_one(pic):
         try:

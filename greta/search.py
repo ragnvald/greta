@@ -3,11 +3,11 @@
 Most duties are answered by what the proponent promises, or says is in place: those are compared
 with the commitments taken out of the report (`gap.py`). Some ask what the report itself must
 hold: that something is described, mapped, assessed, listed or enclosed. The answer to such a
-requirement is seldom a promise, so the extracted commitments do not hold it. For these, step 7
+requirement is seldom a promise, so the extracted commitments do not hold it. For these, step 9
 searches the whole text of the report for each requirement, and the model judges the passages
 found.
 
-Which of the two a requirement is, the model says when the law is prepared (step 2), with the
+Which of the two a requirement is, the model says when the law is prepared (step 3), with the
 words to search for; the user can change it for any requirement.
 
 1. The report is cut into short passages along its own headings.

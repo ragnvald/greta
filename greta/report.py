@@ -1,4 +1,4 @@
-"""Step 6: GAP report as PDF (reportlab) and Word (python-docx)."""
+"""The report: GAP report as PDF (reportlab) and Word (python-docx)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -558,16 +558,16 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
 
     ss = getSampleStyleSheet()
-    H1 = ParagraphStyle("H1", parent=ss["Heading1"], fontSize=16, spaceBefore=14, spaceAfter=6)
-    H2 = ParagraphStyle("H2", parent=ss["Heading2"], fontSize=12, spaceBefore=10, spaceAfter=4)
-    B = ParagraphStyle("B", parent=ss["BodyText"], fontSize=9.5, leading=13, alignment=TA_LEFT)
-    S = ParagraphStyle("S", parent=B, fontSize=8, leading=10)
+    H1 = ParagraphStyle("H1", parent=ss["Heading1"], fontSize=17, spaceBefore=14, spaceAfter=6)
+    H2 = ParagraphStyle("H2", parent=ss["Heading2"], fontSize=13, spaceBefore=10, spaceAfter=4)
+    B = ParagraphStyle("B", parent=ss["BodyText"], fontSize=10.5, leading=14, alignment=TA_LEFT)
+    S = ParagraphStyle("S", parent=B, fontSize=9, leading=11)
     Sb = ParagraphStyle("Sb", parent=S, fontName="Helvetica-Bold")
     P = lambda t, st=S: Paragraph(escape(str(t)), st)
 
     def footer(canvas, doc):
         canvas.saveState()
-        canvas.setFont("Helvetica", 7.5)
+        canvas.setFont("Helvetica", 8.5)
         canvas.setFillColor(colors.grey)
         canvas.drawString(18 * mm, 10 * mm, (org.get("report_footer") or org.get("name") or "GAP analysis report")[:110])
         canvas.drawRightString(canvas._pagesize[0] - 18 * mm, 10 * mm, f"Page {doc.page}")
@@ -584,9 +584,9 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
         except Exception:
             pass
     story += [Spacer(1, 18 * mm),
-              Paragraph("GAP Analysis Report", ParagraphStyle("T", parent=ss["Title"], alignment=TA_LEFT, fontSize=26, leading=30)),
-              Paragraph("Legal requirements versus ESIA/EIA commitments", ParagraphStyle("st", parent=B, fontSize=12, textColor=colors.grey)),
-              Spacer(1, 10 * mm), Paragraph(escape(title), ParagraphStyle("pt", parent=ss["Heading1"], fontSize=18))]
+              Paragraph("GAP Analysis Report", ParagraphStyle("T", parent=ss["Title"], alignment=TA_LEFT, fontSize=27, leading=31)),
+              Paragraph("Legal requirements versus ESIA/EIA commitments", ParagraphStyle("st", parent=B, fontSize=13, leading=16, textColor=colors.grey)),
+              Spacer(1, 10 * mm), Paragraph(escape(title), ParagraphStyle("pt", parent=ss["Heading1"], fontSize=19))]
     story += [Spacer(1, 3 * mm), Paragraph(cover_intro(d), B)]
 
     def warning():
@@ -606,10 +606,11 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
     story += [Paragraph("About GRETA", H2),
               Paragraph(COVER_ABOUT, ParagraphStyle("about", parent=B, textColor=colors.HexColor("#4A5A56"))), PageBreak()]
 
-    # ---------------------------------------------------------------- page 2, upright
-    # Project overview and result at a glance on ONE page: the facts in two columns, the
-    # counts in one row, and the whole page shrunk a little if a report has a lot to say.
-    # Everything after it is tables, on landscape pages.
+    # ----------------------------------------------------------- pages 2 and 3, upright
+    # Project overview on one page and result at a glance on the next: the facts in two columns,
+    # the counts in one row, and a page shrunk only if it has more to say than it holds. (Both on
+    # one page meant shrinking nearly every report until it was hard to read.)
+    # Everything after them is tables, on landscape pages.
     grid = TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.lightgrey)])
     page2 = [Paragraph("1. Project overview", H1)]
     value = lambda k: with_km2(d["facts"][k]) if k == "area_size" else d["facts"][k]
@@ -646,26 +647,27 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
             x += w
         heads = ["Covered", "Partial", "Missing", "Total compared", "Not applicable", "Undetermined", "General / conditional"]
         nums = [c["covered"], c["partial"], c["missing"], compared, na, unclear, general]
-        t = Table([[P(h, Sb) for h in heads], [P(n, Sb if i == 3 else S) for i, n in enumerate(nums)]], colWidths=[170 * mm / 7] * 7)
+        t = Table([[P(h, Sb) for h in heads], [P(n, Sb if i == 3 else S) for i, n in enumerate(nums)]], colWidths=[w * mm for w in (22, 20, 21, 24, 25, 31, 27)])
         t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#ECEFF1")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                                ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.lightgrey),
                                ("LINEAFTER", (3, 0), (3, -1), 0.75, colors.HexColor("#1E2A2E"))]))
         return [dr, t]
 
     c, g = d["counts"], d.get("guide")
-    page2.append(Paragraph("2. Result at a glance", H1))
+    page3 = [Paragraph("2. Result at a glance", H1)]
     if d["n_selected"] or not g:
-        page2 += tally(c, c["n/a"], d["unclear"], d["n_general"])
+        page3 += tally(c, c["n/a"], d["unclear"], d["n_general"])
     if g:           # under the figures for the laws and apart from them; alone when no law was selected
-        page2 += [Spacer(1, 1.5 * mm), Paragraph(TALLY_GUIDES, Sb),
+        page3 += [Spacer(1, 1.5 * mm), Paragraph(TALLY_GUIDES, Sb),
                   *tally(g["counts"], g["na"], g["unclear"], g["general"], bar=not d["n_selected"])]
-    page2 += [Paragraph("Left of the line: requirements compared with the report. Right of it: requirements that "
+    page3 += [Paragraph("Left of the line: requirements compared with the report. Right of it: requirements that "
                         "were not compared (sections 4 to 6).", S), Spacer(1, 2 * mm)]
     if d["incomplete"]:
-        page2 += warning()
+        page3 += warning()
     for para in glance_text(d):
-        page2 += [Paragraph(escape(para), B), Spacer(1, 1.5 * mm)]
-    story += [KeepInFrame(170 * mm, 254 * mm, page2, mode="shrink")]
+        page3 += [Paragraph(escape(para), B), Spacer(1, 1.5 * mm)]
+    story += [KeepInFrame(170 * mm, 254 * mm, page2, mode="shrink"), PageBreak(),
+              KeepInFrame(170 * mm, 254 * mm, page3, mode="shrink")]
 
     # ------------------------------------------------- from here on: tables, landscape
     WIDE = 261 * mm
@@ -788,7 +790,9 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
     sec.page_width, sec.page_height = Mm(210), Mm(297)
     for side in ("left_margin", "right_margin"):
         setattr(sec, side, Mm(18))
-    doc.styles["Normal"].font.size = Pt(10)
+    doc.styles["Normal"].font.size = Pt(11)
+    for name, size in (("Title", 29), ("Heading 1", 15), ("Heading 2", 14)):    # a point above Word's own
+        doc.styles[name].font.size = Pt(size)
     if org.get("report_footer") or org.get("name"):
         sec.footer.paragraphs[0].text = org.get("report_footer") or org["name"]
     logo = _logo(org)

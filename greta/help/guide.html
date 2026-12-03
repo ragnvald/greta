@@ -26,18 +26,21 @@ the laws, the “Riverbend Solar Farm”, the companies and the findings are inv
 <a name="what"></a>
 <h2>1. What GRETA does</h2>
 <p>You give GRETA two kinds of PDF documents: <b>regulations</b> (acts, regulations, guidelines) and one or more
-<b>ESIA reports</b>. GRETA then works in six steps, in two parts:</p>
+<b>ESIA reports</b>. GRETA then works in nine steps, in two parts, and writes a report:</p>
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>Step</th><th>What happens</th></tr>
 <tr><th colspan="2">Preparing the laws — once per law</th></tr>
-<tr><td>1. Requirements</td><td>Reads each law and extracts what it requires. Duties that bind only the authorities, and
-purely administrative duties (fees, forms), are put aside.</td></tr>
+<tr><td>1. Reading scanned pages</td><td>Pages of the laws that are only a picture of text are read first (see <a href="#scanned">Scanned pages</a>).</td></tr>
+<tr><td>2. Requirements</td><td>Reads each law and extracts what it requires. Duties that bind only the authorities are put aside.</td></tr>
+<tr><td>3. Which requirements an ESIA must answer</td><td>Sorts them: duties an ESIA should answer, general duties of compliance, and what no ESIA answers (fees, forms). It also notes how each is to be checked.</td></tr>
 <tr><th colspan="2">Analysing the ESIAs — once per ESIA</th></tr>
-<tr><td>2. Commitments</td><td>Reads the ESIA and extracts what the proponent promises to do, and what the report says is already in place (a permit held, a connection to the public sewer, a consultation that took place).</td></tr>
-<tr><td>3. Project facts</td><td>Finds the project name, proponent, consultant, location, area, dates and coordinates, and describes what the project does and uses: water supply, wastewater, land, nearby rivers and protected areas, fuel and chemicals, approvals already held.</td></tr>
-<tr><td>4. Summary</td><td>Writes a short description of the project.</td></tr>
-<tr><td>5. Gap analysis</td><td>First decides, from those project characteristics, which requirements this project triggers (a hotel on public water does not trigger the rules on water licences). Each applicable requirement is then checked and marked <b>covered</b>, <b>partial</b> or <b>missing</b>. A duty to do something is compared with the most relevant commitments and statements. A requirement about what the report must <b>contain</b> (that something is described, mapped or assessed) is <a href="#content">looked up in the report's own text</a>.</td></tr>
-<tr><td>6. Report</td><td>Produces a PDF (and, on request, a Word file) with the findings and their sources.</td></tr>
+<tr><td>4. Reading scanned pages</td><td>The same for the ESIA reports, before they are read.</td></tr>
+<tr><td>5. Commitments</td><td>Reads the ESIA and extracts what the proponent promises to do, and what the report says is already in place (a permit held, a connection to the public sewer, a consultation that took place).</td></tr>
+<tr><td>6. Project facts</td><td>Finds the project name, proponent, consultant, location, area, dates and coordinates, and describes what the project does and uses: water supply, wastewater, land, nearby rivers and protected areas, fuel and chemicals, approvals already held.</td></tr>
+<tr><td>7. Summary</td><td>Writes a short description of the project.</td></tr>
+<tr><td>8. Applicability filter</td><td>Decides, from those project characteristics, which requirements this project triggers (a hotel on public water does not trigger the rules on water licences).</td></tr>
+<tr><td>9. Gap analysis</td><td>Each applicable requirement is checked and marked <b>covered</b>, <b>partial</b> or <b>missing</b>. A duty to do something is compared with the most relevant commitments and statements. A requirement about what the report must <b>contain</b> (that something is described, mapped or assessed) is <a href="#content">looked up in the report's own text</a>.</td></tr>
+<tr><td>Report</td><td>Produces a PDF (and, on request, a Word file) with the findings and their sources.</td></tr>
 </table>
 <p><b>Preparation is general; analysis is per project.</b> Reading a law does not depend on any ESIA. It is the
 slow part (a long act can take a quarter of an hour on a model running on your own computer), but it is done once:
@@ -156,6 +159,9 @@ reading is not reliable, and a half-read page would give quotes that are not in 
 listed in the report so that you can check it by hand.</td></tr>
 <tr><td>A photo, a map, a drawing</td><td>Nothing to read. Counted, not listed.</td></tr>
 </table>
+<p>Some models answer a page they cannot read by repeating the instruction they were given, and do so both times.
+Such an answer is never used as the page: the page is left out and listed, or counted as blank when there is next
+to nothing on it.</p>
 <p>A page on which hardly a word was read is taken for a picture only if it looks like one. A page that is mostly
 white with a little dark on it, as a page of writing or a filled-in list is, is left out and listed instead.</p>
 <a name="poor"></a>
@@ -379,6 +385,10 @@ nothing is left, and the table is the overview of what was done and found.</p>
 <p>The table opens with three lines: the two parts and <b>In all</b>. That is enough to see how much is left and how
 long it will take. Click the line of a part, or the <b>+</b> in front of it, to see its steps; click again to hide
 them. While a part is open, the line under the table says in words what each button will cost.</p>
+<p>Each part begins with a step of its own for <b>reading scanned pages</b> (steps 1 and 4): how many pages that are
+only a picture of text have been read, how many are waiting and how long they are expected to take. When a model reads
+them, the table counts its requests, two for every page; when Tesseract does, it counts pages. A document without
+scanned pages has nothing to do in this step.</p>
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>Column</th><th>Meaning</th></tr>
 <tr><td>Done so far</td><td>For how many of the ticked laws or ESIA reports the step is finished, and what it gave:
@@ -519,21 +529,21 @@ how you adapt GRETA to a particular subject or field</b>, such as mining, hydrop
 what matters there, in the instruction for the step it concerns.</p>
 <table class="grid" cellspacing="0" cellpadding="4">
 <tr><th>Instruction</th><th>Used in</th><th>What it decides</th></tr>
-<tr><td>Requirements from the laws</td><td>Preparing the laws · step 1</td><td>What counts as a legal requirement when a law is read, and how it is noted.</td></tr>
-<tr><td>Provisions of guidelines and standards</td><td>Preparing the laws · step 1</td><td>What a guideline or a standard asks of a project and of its assessment. It is used for the documents you have marked as a guideline or standard on the Documents tab; they are read in full.</td></tr>
-<tr><td>Duties an ESIA should answer</td><td>Preparing the laws · step 2</td><td>Which requirements an ESIA report can be expected to answer, and which lie outside it, such as fees and formalities.</td></tr>
-<tr><td>General duties</td><td>Preparing the laws · step 2</td><td>Which duties no ESIA report answers, such as obeying an order if one is issued. The report lists them together.</td></tr>
-<tr><td>How a requirement is compared</td><td>Preparing the laws · step 2</td><td>Whether a requirement is met by what the proponent does, and so compared with the commitments, or by what the report itself holds, and so looked up in its text.</td></tr>
-<tr><td>Search words</td><td>Preparing the laws · step 2</td><td>The words by which the places of a report that deal with a requirement are found.</td></tr>
-<tr><td>Commitments from the ESIA</td><td>Analysing an ESIA · step 3</td><td>What counts as a promise, or as a statement that something is already in place, when an ESIA report is read.</td></tr>
-<tr><td>Project facts</td><td>Analysing an ESIA · step 4</td><td>The basic facts taken from the opening pages: name, proponent, place, area and dates.</td></tr>
-<tr><td>Project characteristics</td><td>Analysing an ESIA · step 4</td><td>The description of the project that decides which requirements apply: water, wastewater, land, protected areas and more.</td></tr>
-<tr><td>Project summary</td><td>Analysing an ESIA · step 5</td><td>How the short summary of the project is written.</td></tr>
-<tr><td>Laws that apply</td><td>Analysing an ESIA · step 6</td><td>Which whole laws are set aside because they govern something the project does not involve.</td></tr>
-<tr><td>Requirements that apply</td><td>Analysing an ESIA · step 6</td><td>Whether a requirement applies to this project, judged on the project's characteristics.</td></tr>
-<tr><td>Comparison (gap analysis)</td><td>Analysing an ESIA · step 7</td><td>How the model judges whether what the report says answers a requirement: covered, partial or missing. It judges the substance, not the wording.</td></tr>
-<tr><td>What the report contains</td><td>Analysing an ESIA · step 7</td><td>How the model judges whether passages of the report hold what a requirement asks the report to contain.</td></tr>
-<tr><td>Does the quote show it</td><td>Analysing an ESIA · step 7</td><td>A second question about each passage quoted as showing that the report contains a matter: whether it does show it.</td></tr>
+<tr><td>Requirements from the laws</td><td>Preparing the laws · step 2</td><td>What counts as a legal requirement when a law is read, and how it is noted.</td></tr>
+<tr><td>Provisions of guidelines and standards</td><td>Preparing the laws · step 2</td><td>What a guideline or a standard asks of a project and of its assessment. It is used for the documents you have marked as a guideline or standard on the Documents tab; they are read in full.</td></tr>
+<tr><td>Duties an ESIA should answer</td><td>Preparing the laws · step 3</td><td>Which requirements an ESIA report can be expected to answer, and which lie outside it, such as fees and formalities.</td></tr>
+<tr><td>General duties</td><td>Preparing the laws · step 3</td><td>Which duties no ESIA report answers, such as obeying an order if one is issued. The report lists them together.</td></tr>
+<tr><td>How a requirement is compared</td><td>Preparing the laws · step 3</td><td>Whether a requirement is met by what the proponent does, and so compared with the commitments, or by what the report itself holds, and so looked up in its text.</td></tr>
+<tr><td>Search words</td><td>Preparing the laws · step 3</td><td>The words by which the places of a report that deal with a requirement are found.</td></tr>
+<tr><td>Commitments from the ESIA</td><td>Analysing an ESIA · step 5</td><td>What counts as a promise, or as a statement that something is already in place, when an ESIA report is read.</td></tr>
+<tr><td>Project facts</td><td>Analysing an ESIA · step 6</td><td>The basic facts taken from the opening pages: name, proponent, place, area and dates.</td></tr>
+<tr><td>Project characteristics</td><td>Analysing an ESIA · step 6</td><td>The description of the project that decides which requirements apply: water, wastewater, land, protected areas and more.</td></tr>
+<tr><td>Project summary</td><td>Analysing an ESIA · step 7</td><td>How the short summary of the project is written.</td></tr>
+<tr><td>Laws that apply</td><td>Analysing an ESIA · step 8</td><td>Which whole laws are set aside because they govern something the project does not involve.</td></tr>
+<tr><td>Requirements that apply</td><td>Analysing an ESIA · step 8</td><td>Whether a requirement applies to this project, judged on the project's characteristics.</td></tr>
+<tr><td>Comparison (gap analysis)</td><td>Analysing an ESIA · step 9</td><td>How the model judges whether what the report says answers a requirement: covered, partial or missing. It judges the substance, not the wording.</td></tr>
+<tr><td>What the report contains</td><td>Analysing an ESIA · step 9</td><td>How the model judges whether passages of the report hold what a requirement asks the report to contain.</td></tr>
+<tr><td>Does the quote show it</td><td>Analysing an ESIA · step 9</td><td>A second question about each passage quoted as showing that the report contains a matter: whether it does show it.</td></tr>
 </table>
 <p>The comparison is told to judge the substance: an ESIA need not repeat the words of the law to answer it. The
 quotes are a different matter. Every requirement and every commitment must show a quote that is found in the document
@@ -581,12 +591,12 @@ sentence about the form of the answer, is left out, and you are told before you 
 <p class="note"><b>Sets from others.</b> The instructions decide what GRETA finds and how it judges it. Use a set only
 from someone you trust, and read the instructions it changes before you rely on the findings.</p>
 <h3>What the report says</h3>
-<p>A report made with instructions in your own words says so on its second page and names them. The findings depend
+<p>A report made with instructions in your own words says so beside its result at a glance and names them. The findings depend
 on how the model is instructed, and whoever reads the report should know.</p>
 
 <a name="report"></a>
 <h2>7. The PDF report, page by page</h2>
-<p>The report is written for someone who has not used GRETA. The first two pages stand upright: the front page, and one page with the project overview and the result at a glance. Everything after them is tables, on landscape pages.</p>
+<p>The report is written for someone who has not used GRETA. The first three pages stand upright: the front page, the project overview and the result at a glance. Everything after them is tables, on landscape pages.</p>
 
 <h3>Front page</h3>
 <table class="grid" cellspacing="0" cellpadding="4"><tr><td class="pic"><a href="img/report_cover.png"><img src="img/thumb/report_cover.png" width="300"></a><br><span class="hint">Click the picture to enlarge it</span></td></tr></table>
@@ -599,8 +609,8 @@ and a short explanation of what GRETA is. Your logo is placed at the top. A boxe
 <p>Section 1 lists the project facts and the summary. Areas given in hectares are also shown in km².
 Section 2 shows the result as a coloured bar and one row of numbers — to the left of the line the requirements that were
 compared with the report, to the right those that were not — and explains in words where the total comes from, how many
-gaps are of high severity and which laws and topics they come from, and how to read the coverage percentage. The page is
-shrunk slightly when a report has much to say, so that it always stays one page.</p>
+gaps are of high severity and which laws and topics they come from, and how to read the coverage percentage. Each of the two
+sections has a page of its own, which is shrunk only if it has more to say than the page holds.</p>
 
 <h3>Section 3 — Findings</h3>
 <table class="grid" cellspacing="0" cellpadding="4"><tr><td class="pic"><a href="img/report_findings.png"><img src="img/thumb/report_findings.png" width="460"></a><br><span class="hint">Click the picture to enlarge it</span></td></tr></table>
@@ -660,7 +670,7 @@ assessment of something particular, such as the effects together with other proj
 <p><b>Text that cannot be seen.</b> A PDF can hold text that nobody sees who looks at the page: white on white,
 switched off, covered by something, cut off, or too small to read. GRETA reads it like any other text, and a quotation of it is
 found in the document. GRETA therefore looks at every page and says where there is such text: before a run, in the log,
-on the Results tab and on the second page of the report. A finding that quotes it is marked <b>quote not visible</b>,
+on the Results tab and in the report, beside the result at a glance. A finding that quotes it is marked <b>quote not visible</b>,
 and the page of the quotation says “not visible on the page”. Open the report on that page and ask why the words are
 there: it can be innocent, as when the lower rows of a pasted table are cut away and their words stay in the file. The text layer under a scanned page is not counted, as long as it lies over the picture it belongs to.</p>
 <p><b>Severity</b> — <b>high</b>: a permit or licence the project needs is not committed to, or there is a risk of serious

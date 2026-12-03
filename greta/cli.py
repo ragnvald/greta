@@ -54,7 +54,7 @@ def main(argv=None) -> int:
     if cmd == "estimate":
         e = pipeline.estimate(con, regs, eias, s)
         for st in e.steps:           # the table of the Analysis tab: done so far | still to do | time
-            done, left = wording.step_done(st.step, st.done, st.of, st.found)[0], wording.step_left(st.calls, st.cached, st.approx)[0]
+            done, left = wording.step_done(st.step, st.done, st.of, st.found)[0], wording.step_left(st.calls, st.cached, st.approx, st.unit)[0]
             print(f"{pipeline.STEP_LABELS[st.step]:43s} {done:64s} left: {left:18s} "
                   f"{wording.step_time(pipeline.fmt_duration(st.seconds) if st.seconds else '', st.calls, st.approx)}")
         print(f"TOTAL ≈ {pipeline.fmt_duration(e.seconds)} ({'measured' if e.measured else 'default'} model speed)")

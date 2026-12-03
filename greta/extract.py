@@ -1,4 +1,4 @@
-"""Steps 1–4: requirements, commitments, project facts, project summary."""
+"""Steps 2 and 5–7: requirements, commitments, project facts, project summary."""
 from __future__ import annotations
 
 import json

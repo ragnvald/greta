@@ -223,7 +223,9 @@ def test_the_table_says_what_is_done_also_when_nothing_is_left(env):
         return {s.step: s for s in pipeline.estimate(con, list(regs), list(eias), SETTINGS).steps}
 
     before = steps()
-    assert all(s.done == 0 for s in before.values()) and before["requirements"].calls > 0
+    assert list(before) == list(pipeline.TABLE_STEPS) and before["requirements"].calls > 0
+    assert all(s.done == 0 for k, s in before.items() if k in pipeline.STEPS)
+    assert all(before[k].calls == 0 and before[k].done == before[k].of for k in pipeline.SCAN_STEPS)     # nothing scanned here
     assert (before["requirements"].of, before["gap"].of) == (2, 1) and not before["requirements"].found["n"]
 
     assert run(con, eias=(), laws_only=True)[0]
@@ -482,6 +484,9 @@ def test_scanned_pages_read_by_a_model_are_named_and_a_change_of_reader_is_notic
     est = pipeline.estimate(con, [1, 2], [3], SETTINGS)             # before the run: what the model will have to read
     assert any("2 scanned pages will be read by the model eyes:7b when the run starts, which takes about 48 seconds" in w for w in est.warnings)
     assert est.scan_seconds == 48
+    reading = {s.step: s for s in est.steps}["esia_scans"]          # its own step in the table, in model calls
+    assert (reading.calls, reading.unit, reading.of, reading.done) == (4, "model call", 1, 0)
+    assert reading.found == {"read": 0, "left": 0, "pictures": 0, "scanned": 2, "stuck": 0}
 
     monkeypatch.setattr(pdf_text, "ensure_ocr", lambda rel, sha, *a: {"cannot_see": 2, "model": "eyes:7b"} if sha == "shaE" else None)
     ok, log = run(con)                                              # a model that turns out not to read pictures
@@ -499,7 +504,7 @@ def test_scanned_pages_read_by_a_model_are_named_and_a_change_of_reader_is_notic
     monkeypatch.setattr(pdf_text, "ocr_mark", lambda sha: "ocr:m1" if sha == "shaE" and state["shaE"][1] == "ocr" else "")
     seen = []
     ok = pipeline.Pipeline(con, SETTINGS, on_log=log.append, on_progress=lambda *a: seen.append(a)).run([1, 2], [3])
-    assert ok and ("scans", 2, 2, "ESIA E") in seen
+    assert ok and ("esia_scans", 4, 4, "ESIA E") in seen          # two pages, each read twice
     assert any(line.startswith("Scanned pages ← ESIA E: 1 read by the model eyes:7b; 1 were not read the same way twice (page 3)")
                for line in log)
     d = report.collect(con, 3, SETTINGS)

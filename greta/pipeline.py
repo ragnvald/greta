@@ -24,7 +24,15 @@ STEPS = ["requirements", "scope", "commitments", "facts", "summary", "applicabil
 # every ESIA that is ever compared with it. The ESIA steps are done per report.
 LAW_STEPS = ("requirements", "scope")
 ESIA_STEPS = ("commitments", "facts", "summary", "applicability", "gap")
-STEP_LABELS = {"scans": "Reading scanned pages", **{step: wording.step_label(step) for step in STEPS}}     # "1. …" to "7. …"
+# The table and the numbering have a step more in each part: the reading of the pages that are
+# only a picture of text. It is not one of the steps above: it is not marked as done, its
+# readings are kept with the file, and doing an analysis again does not read them again.
+SCAN_STEPS = ("law_scans", "esia_scans")
+TABLE_LAW = ("law_scans", *LAW_STEPS)
+TABLE_ESIA = ("esia_scans", *ESIA_STEPS)
+TABLE_STEPS = (*TABLE_LAW, *TABLE_ESIA)
+STEP_LABELS = {step: wording.step_label(step) for step in TABLE_STEPS}     # "1. …" to "9. …"
+TESSERACT_PAGE_SECONDS = 0.5   # a scanned page for the text recognition program, four at a time (a guess)
 ROLE = {"scope": "reason", "requirements": "extract", "commitments": "extract", "facts": "extract",
         "summary": "reason", "applicability": "reason", "gap": "reason"}
 
@@ -314,14 +322,17 @@ class Pipeline:
                 self.log("SKIP " + text.format(title=doc["title"]))
         return out
 
-    def read_scans(self, ids) -> None:
-        """Before anything else: read the pages that are only a picture of text (scanned
+    def read_scans(self, ids, step: str = "law_scans") -> None:
+        """First in each part of a run: read the pages that are only a picture of text (scanned
         annexes, or a whole scanned document) with the reader chosen in the settings — the
         OCR program, or a model that can read pictures. The text joins the document's own,
         so every step sees it, and the document's signature changes, so what was extracted
         without it is done again. No database transaction is involved. The program needs
-        a second or two per page; a model reads each page twice, some seconds each time."""
+        a second or two per page; a model reads each page twice, some seconds each time.
+
+        Progress is told as `step`, in model calls when a model reads and in pages otherwise."""
         by = pdf_text.read_by()
+        per_page = 2 if by else 1
         for did in ids:
             doc = self._doc(did)
             if doc is None or did in self._scans_done:
@@ -338,8 +349,7 @@ class Pipeline:
             def tick(done, total, title=doc["title"]):
                 if self._lock:
                     self._lock.touch()               # a long scanned document must not look like a dead run
-                if by:
-                    self.progress("scans", done, total, title)
+                self.progress(step, done * per_page, total * per_page, title[:60])
             res = pdf_text.ensure_ocr(doc["relpath"], doc["sha"], self.cancel.is_set, self.workers, tick)
             if not res:
                 continue
@@ -362,7 +372,7 @@ class Pipeline:
         i, n = self._of or (i, n)
         return f"{doc['title'][:60]} ({i}/{n})"
 
-    # ------------------------------------------------------------ steps 1 and 3: reading a law, reading an ESIA
+    # ------------------------------------------------------------ steps 2 and 5: reading a law, reading an ESIA
     def _replaced(self, table: str, did: int) -> None:
         """The items of a document are about to be replaced, so everything built on the
         old ones is void. Called inside the transaction that replaces them.
@@ -464,7 +474,7 @@ class Pipeline:
         self._extract_items("commitments", self._usable_docs(eia_ids, True), extract.plan_commitments,
                             lambda doc: (extract.parse_commitments, "commitments"), ins)
 
-    # ---------------------------------------------------------------- step 2: what an ESIA must answer
+    # ---------------------------------------------------------------- step 3: what an ESIA must answer
     def scope_inputs(self, doc):
         rows = self.con.execute(
             """SELECT r.*, d.title AS law FROM requirements r JOIN documents d ON d.id=r.doc_id
@@ -586,7 +596,7 @@ class Pipeline:
             pending = [r for r in pending if r["key"] not in words]
         return words, pending
 
-    # ------------------------------------------------------------ steps 4 and 5: facts and summary
+    # ------------------------------------------------------------ steps 6 and 7: facts and summary
     def step_facts(self, eia_ids):
         docs = self._usable_docs(eia_ids)
         for i, doc in enumerate(docs, 1):
@@ -665,7 +675,7 @@ class Pipeline:
             else:
                 self.log("  no summary produced — run again to retry")
 
-    # ---------------------------------------------------------------- step 6: which requirements apply
+    # ---------------------------------------------------------------- step 8: which requirements apply
     def universe(self, reg_ids) -> list[dict]:
         """Requirements screened for applicability: selected laws, duties on the
         developer, not operational/administrative ones (unclassified = kept).
@@ -774,7 +784,7 @@ class Pipeline:
             self.log(f"  {na} of {len(reqs)} set aside as not applicable, {nu} undetermined"
                      + (f"; {failed} not assessed — run again" if failed else ""))
 
-    # ---------------------------------------------------------------- step 7: the comparison
+    # ---------------------------------------------------------------- step 9: the comparison
     def gap_inputs(self, did, reqs):
         app, why = {}, {}
         for row in self.con.execute("SELECT req_id, applies, reason FROM applicability WHERE eia_id=?", (did,)):
@@ -1043,7 +1053,7 @@ class Pipeline:
         self._lock = lock
         try:
             self._scans_done = set()
-            self.read_scans(list(reg_ids) + ([] if laws_only else list(eia_ids)))
+            self.read_scans(list(reg_ids), "law_scans")
             fresh = steps_again(force, laws_only, reread_laws)
             again_laws, again_esias = bool(fresh & set(LAW_STEPS)), bool(fresh & set(ESIA_STEPS))
             if fresh:
@@ -1072,7 +1082,7 @@ class Pipeline:
             self._of = None
             if not laws_only:                  # Part 2 — each ESIA against the prepared laws
                 self.log(f"Analysing the ESIAs — {wording.n_esias(len(eia_ids))} against {wording.n_laws(len(laws))}.")
-                for fn in (lambda: self.step_commitments(eia_ids), lambda: self.step_facts(eia_ids),
+                for fn in (lambda: self.read_scans(eia_ids, "esia_scans"), lambda: self.step_commitments(eia_ids), lambda: self.step_facts(eia_ids),
                            lambda: self.step_summary(eia_ids), lambda: self.step_applicability(reg_ids, eia_ids),
                            lambda: self.step_gap(reg_ids, eia_ids)):
                     self._check()
@@ -1127,6 +1137,7 @@ class StepEstimate:
     chars: int = 0          # of the calls that still have to run
     seconds: float = 0.0
     approx: bool = False
+    unit: str = "model call"      # what `calls` counts: "page" for scanned pages read by the OCR program
     done: int = 0           # documents for which this step is finished and still valid
     of: int = 0             # documents the step concerns (ticked, readable)
     found: dict = field(default_factory=dict)      # what the step has produced so far, in numbers (`found`)
@@ -1142,7 +1153,10 @@ class Estimate:
     laws_ready: int = 0        # … of which prepared already
     esias_total: int = 0       # ticked ESIA reports that can be read
     esias_todo: int = 0        # … of which something is still to do for this set of laws
-    scan_seconds: float = 0.0  # reading scanned pages with a model, before anything else (not in `seconds`)
+
+    @property
+    def scan_seconds(self) -> float:     # of `seconds`: the reading of scanned pages
+        return sum(s.seconds for s in self.steps if s.step in SCAN_STEPS)
 
     @property
     def seconds(self) -> float:
@@ -1150,11 +1164,11 @@ class Estimate:
 
     @property
     def law_seconds(self) -> float:      # preparation phase (once per law)
-        return sum(s.seconds for s in self.steps if s.step in LAW_STEPS)
+        return sum(s.seconds for s in self.steps if s.step in TABLE_LAW)
 
     @property
     def esia_seconds(self) -> float:     # per-ESIA phase
-        return sum(s.seconds for s in self.steps if s.step in ESIA_STEPS)
+        return sum(s.seconds for s in self.steps if s.step in TABLE_ESIA)
 
 
 # The steps that ask the model about one document in several rounds (a first question, a second
@@ -1264,7 +1278,7 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
     est = Estimate()
     rates = {r: llm.seconds_per_1k_chars(settings, r) for r in ("extract", "reason")}
     est.measured = all(m for _, m in rates.values())
-    S = {s: StepEstimate(s) for s in STEPS}
+    S = {s: StepEstimate(s) for s in TABLE_STEPS}
     by, engine = pdf_text.read_by(), scans_readable()
     per_page = 2 * llm.seconds_per_picture(settings)[0] / p.workers if by else 0.0     # a model reads a page twice
 
@@ -1276,7 +1290,22 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
         else:
             e.chars += len(system) + len(user)
 
-    def usable(ids):
+    def scans(step, doc, r, waiting):
+        """The step that reads the scanned pages: every ticked document, readable yet or not."""
+        e = S[step]
+        states = pdf_text.page_states(doc["relpath"], doc["sha"])
+        pictures = states.count(pdf_text.PICTURE)
+        n = {"read": len(r["ocr"]), "left": len(r["unsure"]), "pictures": pictures,
+             "scanned": len(r["ocr"]) + len(r["unsure"]) + len(r["not_read"]) + pictures,
+             "stuck": len(r["not_read"]) - waiting}
+        e.found = {k: e.found.get(k, 0) + v for k, v in n.items()}
+        e.of += 1
+        e.done += not r["not_read"]
+        e.unit = "model call" if by else "page"
+        e.calls += waiting * (2 if by else 1)
+        e.seconds += waiting * (per_page if by else TESSERACT_PAGE_SECONDS)
+
+    def usable(ids, scan_step):
         out = []
         for did in ids:
             doc = p._doc(did)
@@ -1286,7 +1315,7 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
             r = pdf_text.reading(pdf_text.page_states(doc["relpath"], doc["sha"]), by)
             blind = by and pdf_text.reader_blind()             # the model was tried and does not read pictures
             waiting = len(r["not_read"]) if engine and not blind else 0      # scanned pages the next run will read
-            est.scan_seconds += waiting * per_page
+            scans(scan_step, doc, r, waiting)
             if blind and r["not_read"]:
                 est.warnings.append(wording.model_blind(doc["title"], len(r["not_read"]), by))
             if is_scanned(pages):
@@ -1312,7 +1341,7 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
             out.append(doc)
         return out
 
-    regs, eias = usable(reg_ids), usable(eia_ids)
+    regs, eias = usable(reg_ids, "law_scans"), usable(eia_ids, "esia_scans")
     est.laws_total, est.esias_total = len(regs), len(eias)
     est.laws_ready = 0 if redo_laws else sum(1 for d in regs if p.law_status(d) == "ready")
     numbers = found(con, [d["id"] for d in regs], [d["id"] for d in eias])
@@ -1337,7 +1366,7 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
     for doc in regs:
         n_cmp -= con.execute("SELECT COUNT(*) FROM requirements WHERE doc_id=? AND addressee!='authority' "
                              "AND scope='general'", (doc["id"],)).fetchone()[0]
-    for doc in regs:                       # step 2: scope classification still to do?
+    for doc in regs:                       # step 3: scope classification still to do?
         if p.state_ok(doc["id"], "requirements", p._text_sig(doc)):
             rs, sig = p.scope_inputs(doc)
             sorted_ = p.state_ok(doc["id"], "scope", sig)
@@ -1403,8 +1432,9 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
         S["gap"].chars += n * 6000 + m * 13500 + c * 2800
         S["gap"].approx = True
 
-    for s in STEPS:
+    for s in TABLE_STEPS:
         e = S[s]
-        e.seconds = e.chars / 1000 * rates[ROLE[s]][0] / p.workers
+        if s not in SCAN_STEPS:
+            e.seconds = e.chars / 1000 * rates[ROLE[s]][0] / p.workers
         est.steps.append(e)
     return est

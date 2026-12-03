@@ -89,17 +89,20 @@ def selection_line(laws: int, ready: int, esias: int, unreadable: int = 0) -> st
     return f"{left} &nbsp;&nbsp; {right}{skipped}"
 
 
-# The steps of a run, numbered in the order they are done: two for a law, then five for an ESIA.
+# The steps of a run, numbered in the order they are done: three for a law, then six for an ESIA.
+# The first of each part reads the pages that are only a picture of text.
 # This is the one place that holds the numbers; the table, the log and the instructions take them
 # from here. (They were 1, 1b, 2, 3, 4, 5a and 5b, in the order the steps were thought of.)
-STEP_NUMBER = {"requirements": 1, "scope": 2, "commitments": 3, "facts": 4, "summary": 5, "applicability": 6, "gap": 7}
-STEP_NAME = {"requirements": "Requirements from regulations", "scope": "Which requirements an ESIA must answer",
+STEP_NUMBER = {"law_scans": 1, "requirements": 2, "scope": 3, "esia_scans": 4, "commitments": 5, "facts": 6, "summary": 7,
+               "applicability": 8, "gap": 9}
+STEP_NAME = {"law_scans": "Reading scanned pages", "esia_scans": "Reading scanned pages",
+             "requirements": "Requirements from regulations", "scope": "Which requirements an ESIA must answer",
              "commitments": "Commitments from ESIA", "facts": "Project facts", "summary": "Project summary",
              "applicability": "Applicability filter", "gap": "Gap analysis"}
 
 
 def step_label(step: str) -> str:
-    """'2. Which requirements an ESIA must answer': the name of a step in the table and in the log."""
+    """'3. Which requirements an ESIA must answer': the name of a step in the table and in the log."""
     return f"{STEP_NUMBER[step]}. {STEP_NAME[step]}"
 
 
@@ -141,7 +144,8 @@ def band_now(state: str, step: str) -> str:
     """The line of a part whose steps are hidden, while one of them is running."""
     return f"{state} · now: {step}"
 STATUS_COLUMNS = ["Step", "Done so far", "Still to do", "Estimated time"]
-_LAW_STEPS = ("requirements", "scope")
+_LAW_STEPS = ("law_scans", "requirements", "scope")
+_SCAN_STEPS = ("law_scans", "esia_scans")
 
 
 def num(n: int) -> str:
@@ -162,6 +166,8 @@ def step_done(step: str, done: int, of: int, found: dict | None = None) -> tuple
         return "—", ""
     laws = step in _LAW_STEPS
     head = f"{done} of {of} {('law' if laws else 'report') + ('' if of == 1 else 's')}"
+    if step in _SCAN_STEPS:
+        return _scans_done(head, done, of, f)
     parts, tip = [], []
     if step == "requirements" and f.get("n"):
         parts = [_counted(f["n"], "requirement")]
@@ -205,27 +211,53 @@ def step_done(step: str, done: int, of: int, found: dict | None = None) -> tuple
     return cell, " ".join(tip)
 
 
+def _scans_done(head: str, done: int, of: int, f: dict) -> tuple[str, str]:
+    """"Done so far" for the reading of scanned pages. `f`: pages that are only a picture
+    ("scanned"), of which read and used ("read"), left out as not reliably read ("left"),
+    pictures or maps ("pictures"), and pages the reader chosen cannot read ("stuck")."""
+    n = f.get("scanned", 0)
+    if not n:
+        return f"{head} · no scanned pages", "No page is only a picture of text, so there is nothing to read here."
+    parts = [f"{num(f.get('read', 0))} of {_counted(n, 'scanned page')} read"]
+    if f.get("left"):
+        parts.append(f"{num(f['left'])} left out")
+    tip = ["Pages that are only a picture of text, read by the reader chosen under Settings, “Scanned pages”."]
+    if f.get("left"):
+        tip.append(f"{num(f['left'])} could not be read reliably and {'is' if f['left'] == 1 else 'are'} left out.")
+    if f.get("pictures"):
+        tip.append(f"{num(f['pictures'])} {'is a picture or map' if f['pictures'] == 1 else 'are pictures or maps'}.")
+    if f.get("stuck"):
+        tip.append(f"{num(f['stuck'])} cannot be read with the reader chosen; the warnings below the table say why.")
+    elif done < of:
+        tip.append("The next run reads the pages that are waiting.")
+    return f"{head} · " + ", ".join(parts), " ".join(tip)
+
+
 KEPT, MOMENT = "reuse kept answers", "a moment"
 TOTAL_BAND = "In all · both parts"
 
 
-def step_running(done: int, of: int, laws: bool, call: int, calls: int, rounds: bool = False) -> str:
+def step_running(done: int, of: int, laws: bool, call: int, calls: int, rounds: bool = False,
+                 unit: str = "model call") -> str:
     """The "Done so far" cell of the step that is running: the documents finished, and how
     far the one in progress has come. `rounds`: the step asks in several rounds, so how many
     calls the document takes is not known; then only what is answered is said, and it only grows."""
     docs = ("law" if laws else "report") + ("" if of == 1 else "s")
     if rounds:
         return f"{done} of {of} {docs} · in progress: {_counted(call, 'model call')} answered"
-    return f"{done} of {of} {docs} · in progress: {call} of {_counted(calls, 'model call')}"
+    return f"{done} of {of} {docs} · in progress: {call} of {_counted(calls, unit)}"
 
 
-def total_state(calls: int, approx: bool = False, kept_only: bool = False, percent: int | None = None) -> str:
+def total_state(calls: int, approx: bool = False, kept_only: bool = False, percent: int | None = None,
+                pages: int = 0) -> str:
     """The last line of the table: what is left in all. `percent` (of the time, gone) is
     given while a run goes on."""
     left = ("~" if approx else "") + _counted(calls, "model call")
+    if pages > 0:                             # scanned pages for the text recognition program: no model is asked
+        left = (f"{left} · " if calls > 0 else "") + f"{_counted(pages, 'page')} to read"
     if percent is not None:
-        return f"{percent} % done" + (f" · {left} left" if calls > 0 else "")
-    if calls > 0:
+        return f"{percent} % done" + (f" · {left} left" if calls + pages > 0 else "")
+    if calls + pages > 0:
         return left
     return KEPT if kept_only else "nothing left to do"
 
@@ -332,7 +364,7 @@ def step_time(time: str, calls: int, approx: bool = False) -> str:
     return MOMENT if calls > 0 else "—"
 
 
-def step_left(calls: int, kept: int = 0, approx: bool = False) -> tuple[str, str]:
+def step_left(calls: int, kept: int = 0, approx: bool = False, unit: str = "model call") -> tuple[str, str]:
     """The "Still to do" cell of one step: questions to the model that are left. `calls`
     are the questions of the documents still to do, `kept` those of them answered in an
     earlier run whose answers will be used (none when the step is done from the start:
@@ -340,6 +372,9 @@ def step_left(calls: int, kept: int = 0, approx: bool = False) -> tuple[str, str
     if calls <= 0:
         return "—", "Nothing is left to do in this step for the ticked documents."
     left = calls - kept
+    if unit == "page":
+        return _counted(left, "page"), (f"{_counted(left, 'scanned page')} to be read by the text recognition program. "
+                                         "No model is asked.")
     if left <= 0:
         return KEPT, ("The step has to be gone through for these documents, but the model answered every question of it in "
                       "an earlier run and the answers are kept. Nothing is asked again, so it takes only a moment.")
@@ -1018,8 +1053,7 @@ def ocr_waiting(title: str, n: int, whole: bool, by: str = "", seconds: float = 
     if whole:
         return (f"“{title}” is a scanned document. It is read by {who} when the run starts{took}; "
                 f"its share of the rest of the time is known after that.")
-    left_out = (f"Neither that nor what {'it adds' if n == 1 else 'they add'} to the analysis is in the estimate." if took else
-                f"The estimate does not include what {'it adds' if n == 1 else 'they add'}.")
+    left_out = f"The reading is in the estimate; what {'it adds' if n == 1 else 'they add'} to the later steps is not."
     return f"“{title}”: {_count(n, 'scanned page')} will be read by {who} when the run starts{took}. {left_out}"
 
 
@@ -1352,7 +1386,7 @@ def instruction_name(key: str) -> str:
 
 
 def instruction_where(key: str) -> str:
-    """'Preparing the laws · step 2'."""
+    """'Preparing the laws · step 3'."""
     return f"{PHASE_LAWS if key in LAW_INSTRUCTIONS else PHASE_ESIA} · step {STEP_NUMBER[INSTRUCTION[key][1]]}"
 
 
@@ -1602,7 +1636,7 @@ def compared_against(selected: int, idle: int, guides: int = 0, guides_idle: int
 
 
 def nothing_compared_note(names: list[str], selected: int, guides: bool = False) -> str:
-    """For the report's second page: selected laws that left no trace in the findings. `guides`:
+    """For the report's result at a glance: selected laws that left no trace in the findings. `guides`:
     guidelines or standards were selected too, so "laws" would not name them all."""
     one = len(names) == 1
     what = "selected documents" if guides else "selected laws"
@@ -1717,7 +1751,7 @@ def reads_as_guidance(title: str, advice: int, duty: int) -> str:
 
 
 def guide_glance(g: dict) -> str:
-    """The second page of a report: what came of the guidelines and standards. `g` is the account
+    """A report's result at a glance: what came of the guidelines and standards. `g` is the account
     `report.collect` gives of them."""
     c, n = g["counts"], g["selected"]
     compared = c["covered"] + c["partial"] + c["missing"]

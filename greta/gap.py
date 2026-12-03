@@ -1,4 +1,4 @@
-"""Steps 6 and 7: applicability filter, candidate retrieval, requirement↔commitment judgement."""
+"""Steps 8 and 9: applicability filter, candidate retrieval, requirement↔commitment judgement."""
 from __future__ import annotations
 
 import json

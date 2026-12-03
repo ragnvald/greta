@@ -763,7 +763,7 @@ def test_a_model_reads_a_scanned_page_twice_and_is_used_only_when_it_agrees_with
 
     ticks = []
     assert pdf_text.ensure_ocr("esia.pdf", "s1", tick=lambda done, total: ticks.append((done, total))) == {"pages": [2, 3], "failed": 0}
-    assert asked == [300, 4000, 4000, 4000, 4000] and ticks == [(1, 2), (2, 2)]     # one test picture, then every page twice
+    assert asked == [300, 4000, 4000, 4000, 4000] and ticks == [(0, 2), (1, 2), (2, 2)]     # one test picture, then every page twice
     assert pdf_text.ensure_ocr("esia.pdf", "s1") is None                             # once per file and reader
     pages, states = pdf_text.read("esia.pdf", "s1")
     assert states == ["text", "ocr", "unsure"]                     # the page it read differently the second time is not used
@@ -907,7 +907,7 @@ def test_wording_when_a_model_reads_the_scanned_pages():
     assert "the model eyes:7b has not read it" in text and "Pages 4–5 of the report are scans" in w.model_read_note(r)
     assert w.model_read_note(dict(r, by="")) == "" and w.model_read_note(dict(r, ocr=[])) == ""
     assert "2 read by the model eyes:7b; 1 were not read the same way twice (page 9)" in w.ocr_log("E", r, 4)
-    assert ("by the model eyes:7b when the run starts, which takes about 2 minutes. Neither that nor what they add"
+    assert ("by the model eyes:7b when the run starts, which takes about 2 minutes. The reading is in the estimate; what they add"
             in w.ocr_waiting("E", 8, False, "eyes:7b", 130))
     assert "by text recognition (OCR) when the run starts." in w.ocr_waiting("E", 8, False)
     assert "did not read the test picture" in w.model_blind("E", 3, "eyes:7b") and "the model did not read" in w.ocr_unsure("E", [9], "x")
@@ -1082,7 +1082,7 @@ def test_a_run_keeps_the_language_it_started_with(tmp_path, monkeypatch):
 
     seen = []
 
-    def stop(self, ids):                                # the first thing a run does
+    def stop(self, ids, step):                          # the first thing a run does
         choose("nb")
         seen.append(lang.current().code)
         raise pipeline.Cancelled
@@ -1169,13 +1169,18 @@ def test_what_is_said_about_a_set():
 
 def test_the_instructions_tab_says_whose_words_are_in_force():
     from greta import wording as w
-    assert w.instruction_where("scope") == "Preparing the laws · step 2"
-    assert w.instruction_where("gap") == "Analysing an ESIA · step 7"
-    # the steps are numbered 1 to 7 in the order they are done, and one place holds the numbers
+    assert w.instruction_where("scope") == "Preparing the laws · step 3"
+    assert w.instruction_where("gap") == "Analysing an ESIA · step 9"
+    # the steps are numbered 1 to 9 in the order they are done, and one place holds the numbers
     from greta import pipeline
-    assert [w.STEP_NUMBER[s] for s in pipeline.STEPS] == [1, 2, 3, 4, 5, 6, 7] and set(w.STEP_NAME) == set(pipeline.STEPS)
-    assert pipeline.STEP_LABELS["scope"] == "2. Which requirements an ESIA must answer" == w.step_label("scope")
-    assert pipeline.STEP_LABELS["gap"] == "7. Gap analysis" and pipeline.STEP_LABELS["scans"] == "Reading scanned pages"
+    assert [w.STEP_NUMBER[s] for s in pipeline.TABLE_STEPS] == list(range(1, 10)) and set(w.STEP_NAME) == set(pipeline.TABLE_STEPS)
+    assert pipeline.STEP_LABELS["scope"] == "3. Which requirements an ESIA must answer" == w.step_label("scope")
+    assert pipeline.STEP_LABELS["gap"] == "9. Gap analysis" and pipeline.STEP_LABELS["esia_scans"] == "4. Reading scanned pages"
+    assert pipeline.STEP_LABELS["law_scans"] == "1. Reading scanned pages"
+    assert w.step_done("law_scans", 2, 2, {})[0] == "2 of 2 laws · no scanned pages"
+    assert w.step_done("esia_scans", 0, 1, {"scanned": 15, "read": 0})[0] == "0 of 1 report · 0 of 15 scanned pages read"
+    assert w.step_left(30)[0] == "30 model calls" and w.step_left(15, unit="page")[0] == "15 pages"
+    assert w.total_state(0, pages=15) == "15 pages to read" and w.total_state(3, pages=1) == "3 model calls · 1 page to read"
     assert all(w.INSTRUCTION[k][1] in w.STEP_NUMBER for k in w.INSTRUCTION)
     assert w.instruction_item("gap", False) == "Comparison (gap analysis)"
     assert w.instruction_item("gap", True).endswith("· your wording")
@@ -1685,6 +1690,20 @@ def test_ink_is_measured_and_added_to_readings_made_before(tmp_path, monkeypatch
     store = {"2": {"text": "", "conf": 10, "words": 1}, "3": {"text": "", "conf": 90, "words": 80}}
     assert pt._measure("a.pdf", store) and store["2"]["ink"] == writing and "ink" not in store["3"]
     assert not pt._measure("a.pdf", store)                                   # once
+
+
+def test_a_model_that_repeats_its_instruction_has_not_read_the_page():
+    """LightOnOCR did so on 3 of 40 scanned pages of a real report, both times: the two answers
+    agreed, and the instruction became the text of the page."""
+    from greta import pdf_text as pt
+    said = llm.READ_USER + " " + llm.READ_SYSTEM.split(". ", 1)[1]
+    entry = {"text": said.replace("this", "[?]", 1), "first": said, "again": llm.READ_SYSTEM, "conf": 96.7, "words": 59}
+    assert pt._judge(entry) == pt.UNSURE and pt._judge(dict(entry, ink=0.2)) == pt.UNSURE
+    assert pt._judge(dict(entry, ink=0.001)) == pt.PICTURE                       # a blank page
+    assert pt._judge(dict(entry, first="A page of its own. " + said)) == pt.UNSURE
+    page = "Where a word cannot be read on the certificate, the officer writes it again and signs the page. " * 4
+    assert pt._judge({"text": page, "first": page, "again": page, "conf": 100.0, "words": 70}) == pt.OCR
+    assert pt._judge({"text": said, "conf": 96, "words": 59}) == pt.OCR          # the program is given no instruction
 
 
 def test_a_poor_reading_is_flagged():

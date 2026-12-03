@@ -1519,22 +1519,24 @@ class AnalysisTab(QWidget):
             secs = sum(left[k][1] for k in keys if k in left)
             return (kind, title, state, f"≈ {fmt(secs)}" if secs >= 1 else wording.MOMENT if any(work.get(k) for k in keys) else "—")
 
-        calls, secs = sum(n for n, _ in left.values()), sum(t for _, t in left.values())
+        calls = sum(n for k, (n, _) in left.items() if steps[k].unit == "model call")
+        pages = sum(n for k, (n, _) in left.items() if steps[k].unit == "page")
+        secs = sum(t for _, t in left.values())
         gone = time.time() - self._run_t0
         percent = round(100 * gone / (gone + secs)) if self._running and gone + secs > 0 else None
         total = wording.total_state(calls, any(s.approx and left[s.step][0] for s in est.steps),
-                                    kept_only=any(work.values()), percent=percent)
+                                    kept_only=any(work.values()), percent=percent, pages=pages)
         rows, self._bands = [], {}
         for kind, title, state, keys in (
-                ("law", wording.LAW_BAND, wording.law_band_state(est.laws_total, est.laws_ready), pipeline.LAW_STEPS),
-                ("esia", wording.ESIA_BAND, wording.esia_band_state(est.esias_total, est.esias_todo), pipeline.ESIA_STEPS)):
+                ("law", wording.LAW_BAND, wording.law_band_state(est.laws_total, est.laws_ready), pipeline.TABLE_LAW),
+                ("esia", wording.ESIA_BAND, wording.esia_band_state(est.esias_total, est.esias_todo), pipeline.TABLE_ESIA)):
             if kind not in self._open and r is not None and r["step"] in keys:
                 state = wording.band_now(state, pipeline.STEP_LABELS[r["step"]])     # the steps are hidden: name the one running
             self._bands[len(rows)] = kind
             rows.append(band(kind, title, state, keys))
             if kind in self._open:
                 rows += [steps[k] for k in keys if k in steps]
-        rows.append(band("all", wording.TOTAL_BAND, total, pipeline.STEPS))
+        rows.append(band("all", wording.TOTAL_BAND, total, pipeline.TABLE_STEPS))
         self.table.clearSpans()
         self.table.clearContents()
         self.table.setRowCount(len(rows))
@@ -1554,11 +1556,11 @@ class AnalysisTab(QWidget):
                 live = r is not None and r["step"] == s.step
                 done, tips[1] = wording.step_done(s.step, s.done, s.of, s.found)
                 if live:                     # the step that is running: how far the document in progress has come
-                    done = wording.step_running(s.done, s.of, s.step in pipeline.LAW_STEPS, r["done"], r["total"],
-                                                s.step in pipeline.SEVERAL_ROUNDS)
-                    todo, tips[2] = wording.step_left(n, 0, s.approx)
+                    done = wording.step_running(s.done, s.of, s.step in pipeline.TABLE_LAW, r["done"], r["total"],
+                                                s.step in pipeline.SEVERAL_ROUNDS, s.unit)
+                    todo, tips[2] = wording.step_left(n, 0, s.approx, s.unit)
                 else:
-                    todo, tips[2] = wording.step_left(s.calls, s.cached, s.approx)
+                    todo, tips[2] = wording.step_left(s.calls, s.cached, s.approx, s.unit)
                 sign = "run" if live else "done" if s.of and s.done == s.of and not s.calls else ""
                 vals = ["     " + pipeline.STEP_LABELS[s.step], done, todo,
                         wording.step_time(fmt(t) if t >= 1 else "", n if live else s.calls, s.approx)]
@@ -1694,7 +1696,7 @@ class AnalysisTab(QWidget):
             self._step, self._t0 = (step, label), time.time()
             # The part the run has come to is opened, so that its step is seen with the wheel and
             # what is left of it; unless it was folded by hand during this run.
-            part = "law" if step in pipeline.LAW_STEPS else "esia" if step in pipeline.ESIA_STEPS else None
+            part = "law" if step in pipeline.TABLE_LAW else "esia" if step in pipeline.TABLE_ESIA else None
             if part and part not in self._kept_shut:
                 self._open.add(part)
         if another:
@@ -1710,10 +1712,9 @@ class AnalysisTab(QWidget):
         if done and total > done:               # of a round, where the document has several: not of the document
             eta = (f" — about {pipeline.fmt_duration((time.time() - self._t0) / done * (total - done))} left"
                    + ("" if step in pipeline.SEVERAL_ROUNDS else " for this document"))
-        part = "Preparing the laws" if step in pipeline.LAW_STEPS else "Analysing the ESIAs"
-        text = f"{part} · {pipeline.STEP_LABELS.get(step, step)} · {label}: {done}/{total}{eta}"
-        if step == "scans":                     # before either part: a model reads the scanned pages
-            text = f"{pipeline.STEP_LABELS[step]} · {label}: {done}/{total} pages{eta}"
+        part = "Preparing the laws" if step in pipeline.TABLE_LAW else "Analysing the ESIAs"
+        what = " pages" if step in pipeline.SCAN_STEPS and not pdf_text.read_by() else ""
+        text = f"{part} · {pipeline.STEP_LABELS.get(step, step)} · {label}: {done}/{total}{what}{eta}"
         if not (self.worker and self.worker.cancel.is_set()):
             self.step_label.setText(text)          # the bar is the whole run: `_render_estimate` moves it
 
