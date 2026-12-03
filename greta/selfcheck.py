@@ -100,6 +100,7 @@ def run(out: Path) -> int:
         from . import gui, theme
         app = QApplication.instance() or QApplication(sys.argv[:1])
         theme.apply(app)
+        gui.SettingsTab.AUTO_LIST = False        # the check asks no service
         w = gui.MainWindow()
         w.setAttribute(Qt.WA_DontShowOnScreen)                   # drawn by the Mac as on a screen, not shown
         w.show()

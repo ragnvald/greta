@@ -48,6 +48,13 @@ EMPTY = "empty"          # nothing on the page to read
 OCR_MIN_CONF = 80.0
 OCR_MIN_WORDS = 40       # fewer words than this on a whole page: a caption, a legend, a title block
 OCR_DPI = 300
+# A page on which hardly a word was read is a picture, a map or a blank page — or writing that the
+# reader could make nothing of, which must not vanish among the pictures. Writing and forms are a
+# little dark on much white; a map or a photo is dark over far more of the page.
+INK_PX = 400                  # longest side of the picture the page is measured on
+INK_DARK = 200                # shades of grey, of 255: darker than this is not paper
+INK_MIN = 0.005               # share of the page: less is a blank page, or next to one
+INK_MAX = 0.06                # more is a drawing, a map or a photo. Set on a handful of pages: to be measured
 # The language data the OCR program reads with is that of the language of the documents
 # (`lang.Language.tesseract`: "eng", "nor"). `OCR_LANGS`: what an app that carries the program
 # must carry of data, one for every language in the library (tools/build_*.py).
@@ -517,12 +524,55 @@ def _ocr_store(sha: str, tag: str | None = None) -> dict:
         return {}
 
 
+def ink_share(page) -> float:
+    """The share of a page that is darker than paper, 0-1."""
+    zoom = INK_PX / max(page.rect.width, page.rect.height, 1)
+    shades = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), colorspace=fitz.csGRAY).samples
+    return round(len(shades.translate(None, bytes(range(INK_DARK, 256)))) / max(len(shades), 1), 4)
+
+
+def _few_words(entry) -> bool:
+    try:
+        return int(entry.get("words", 0)) < OCR_MIN_WORDS
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
+def _measure(relpath: str, store: dict) -> bool:
+    """Note the ink on every page that gave hardly a word and has not been measured (also on
+    readings made before pages were measured). True when something was added."""
+    want = [k for k, e in store.items() if str(k).isdigit() and _few_words(e) and "ink" not in e]
+    if not want:
+        return False
+    added = False
+    try:
+        with _PDF_LOCK, fitz.open(ROOT / relpath) as pdf:
+            for k in want:
+                if 0 < int(k) <= pdf.page_count:
+                    store[k]["ink"] = ink_share(pdf[int(k) - 1])
+                    added = True
+    except Exception:                                     # the file has gone or cannot be drawn: as before
+        pass
+    return added
+
+
+def _unread_writing(entry: dict) -> bool:
+    """Of a page that gave hardly a word: does it hold writing that was not read?"""
+    again = [w for w in _WORD.findall(str(entry.get("again") or "")) if len(w) > 1]
+    if entry.get("lost") or len(again) >= OCR_MIN_WORDS:     # a model that ran on, or read much the second time
+        return True
+    ink = entry.get("ink")
+    if ink is None or not INK_MIN <= float(ink) <= INK_MAX:
+        return False
+    return "again" not in entry or float(entry.get("conf", 0)) < 100 * MODEL_MIN_AGREE   # a model that read the few words twice alike has read the page
+
+
 def _judge(entry) -> str:
     if not isinstance(entry, dict):
         return NOT_READ
     try:
         if int(entry.get("words", 0)) < OCR_MIN_WORDS:
-            return PICTURE
+            return UNSURE if _unread_writing(entry) else PICTURE
         need = 100 * MODEL_MIN_AGREE if "again" in entry else OCR_MIN_CONF     # read twice by a model, or once by the program
         return OCR if float(entry.get("conf", 0)) >= need and isinstance(entry.get("text"), str) else UNSURE
     except (TypeError, ValueError):
@@ -542,6 +592,12 @@ def ensure_ocr(relpath: str, sha: str, cancelled=lambda: False, workers: int = 1
     _pages, kinds = _layer(relpath, sha)
     store = _ocr_store(sha, who["tag"])
     todo = [i for i, k in enumerate(kinds) if k == "image" and str(i + 1) not in store]
+    if _measure(relpath, store):                 # readings from before: kept with what the page looks like
+        try:
+            head = json.loads(_ocr_file(sha, who["tag"]).read_text(encoding="utf-8"))
+            write_text_atomic(_ocr_file(sha, who["tag"]), json.dumps({**head, "pages": store}))
+        except (OSError, ValueError, TypeError):
+            pass
     if not todo:
         return None
     by_model = who["kind"] == "model"
@@ -596,6 +652,7 @@ def ensure_ocr(relpath: str, sha: str, cancelled=lambda: False, workers: int = 1
                 if entry is not None:
                     store[str(i + 1)] = entry
                     done.append(i + 1)
+            _measure(relpath, store)
             try:
                 _text_dir(create=True)
                 write_text_atomic(_ocr_file(sha, who["tag"]), json.dumps({**head, "pages": store}))
@@ -606,6 +663,15 @@ def ensure_ocr(relpath: str, sha: str, cancelled=lambda: False, workers: int = 1
     if stopped:
         raise stopped[0]
     return {"pages": done, "failed": len(todo) - len(done)}
+
+
+def reading_stamp(sha: str) -> tuple:
+    """Changes when the readings of a file change — also when no page of them can be used."""
+    try:
+        st = _ocr_file(sha, scan_reader()["tag"]).stat()
+        return st.st_mtime_ns, st.st_size
+    except OSError:
+        return ()
 
 
 def ocr_mark(sha: str) -> str:

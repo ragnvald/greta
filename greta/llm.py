@@ -391,6 +391,20 @@ def sees_pictures(llm: dict, model: str) -> bool | None:
 
 
 # ------------------------------------------------------- settings helpers
+RECOMMENDED_READER = "maternion/LightOnOCR-2:1b"     # small, made for reading pages; a name Ollama can fetch
+
+
+def vision_models(llm: dict, models: list[str]) -> list[str] | None:
+    """Those of `models` that say they can read pictures. None when that cannot be known:
+    only Ollama tells."""
+    if llm["provider"] != "ollama":
+        return None
+    said = [(m, sees_pictures(llm, m)) for m in models]
+    if models and all(s is None for _m, s in said):
+        return None                                   # an old server that does not say
+    return [m for m, s in said if s]
+
+
 def list_models(llm: dict) -> list[str]:
     base = llm["base_url"].rstrip("/")
     try:

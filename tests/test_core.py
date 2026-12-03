@@ -1602,3 +1602,53 @@ def test_every_package_greta_asks_for_has_a_fixed_version():
                 assert key(wanted) in pins, f"{wanted} ({name}) has no version in constraints.txt"
                 assert not version or version == pins[key(wanted)], f"{wanted}: {name} and constraints.txt differ"
     assert all(re.fullmatch(r"[\d.]+", v) for v in pins.values())
+
+
+def test_a_page_of_writing_that_gave_hardly_a_word_is_not_taken_for_a_picture():
+    from greta import pdf_text as pt
+    program = lambda ink, words=3, conf=40: {"text": "x", "conf": conf, "words": words, **({} if ink is None else {"ink": ink})}
+    assert pt._judge(program(0.03)) == pt.UNSURE and pt._judge(program(0.03, conf=96)) == pt.UNSURE   # a handwritten list, its heading read
+    assert pt._judge(program(0.25)) == pt.PICTURE and pt._judge(program(0.001)) == pt.PICTURE         # a map; a blank page
+    assert pt._judge(program(None)) == pt.PICTURE                                                     # not measured: as before
+    model = {"text": "A short heading", "first": "A short heading", "again": "A short heading", "conf": 100.0, "words": 2, "ink": 0.03}
+    assert pt._judge(model) == pt.PICTURE                                        # read twice alike: it has read the page
+    assert pt._judge(dict(model, conf=40.0)) == pt.UNSURE
+    assert pt._judge(dict(model, lost=True, ink=0.5)) == pt.UNSURE
+    assert pt._judge(dict(model, again="word " * 60, ink=0.5)) == pt.UNSURE
+
+
+def test_ink_is_measured_and_added_to_readings_made_before(tmp_path, monkeypatch):
+    import fitz
+    from greta import pdf_text as pt
+    with fitz.open() as doc:
+        doc.new_page()
+        page = doc.new_page()
+        for i in range(25):
+            page.insert_text((60, 80 + 24 * i), "name ........ telephone ........ signature", fontsize=11)
+        doc.new_page().draw_rect(fitz.Rect(40, 40, 560, 600), fill=(0.4, 0.4, 0.4))
+        blank, writing, photo = (pt.ink_share(p) for p in doc)
+        doc.save(tmp_path / "a.pdf")
+    assert blank < pt.INK_MIN <= writing <= pt.INK_MAX < photo
+    monkeypatch.setattr(pt, "ROOT", tmp_path)
+    store = {"2": {"text": "", "conf": 10, "words": 1}, "3": {"text": "", "conf": 90, "words": 80}}
+    assert pt._measure("a.pdf", store) and store["2"]["ink"] == writing and "ink" not in store["3"]
+    assert not pt._measure("a.pdf", store)                                   # once
+
+
+def test_a_poor_reading_is_flagged():
+    from greta import wording as w
+    r = {"pages": 20, "typed": 8, "scan": 0, "ocr": list(range(1, 9)), "unsure": [9, 10, 11], "not_read": [], "no_text": 1, "by": ""}
+    assert w.poor(r) == (3, 11) and "3 of 11 scanned pages" in w.poor_reading("E", r)
+    assert "a model that reads pictures" in w.poor_reading("E", r) and w.unread_caveat(r).startswith("Poor reading:")
+    assert "another model, or Tesseract," in w.poor_reading("E", dict(r, by="eyes"))
+    assert w.poor(dict(r, unsure=[9, 10])) is None                          # too few pages
+    assert w.poor(dict(r, ocr=list(range(100, 120)))) is None               # too small a share
+    assert w.poor_reading("E", dict(r, unsure=[])) == ""
+    assert w.doc_notes(poor_read=(3, 11))[0].startswith("Poor reading: 3 of 11")
+
+
+def test_only_ollama_tells_which_models_read_pictures(monkeypatch):
+    monkeypatch.setattr(llm, "sees_pictures", lambda s, m: {"eyes": True, "words": False}.get(m))
+    assert llm.vision_models({"provider": "ollama"}, ["eyes", "words"]) == ["eyes"]
+    assert llm.vision_models({"provider": "ollama"}, ["old"]) is None
+    assert llm.vision_models({"provider": "openai"}, ["eyes"]) is None

@@ -196,7 +196,7 @@ def _documents(con, esia: dict, reading: dict, law_ids: list[int], idle: set[str
         looks = lang.guess(text) if text else None
         is_law = kind == "law"
         return wording.doc_notes(
-            unreadable=bool(d["scanned"]), left_out=r["unsure"] + r["not_read"], kind=kind,
+            unreadable=bool(d["scanned"]), left_out=r["unsure"] + r["not_read"], kind=kind, poor_read=wording.poor(r),
             scanned=kind != "eia" and bool(r["pages"]) and r["scan"] + len(r["ocr"]) >= 0.5 * r["pages"],
             advice=extract.reads_as_guidance(pages, language) if is_law and pages else None,
             looks=lang.get(looks).name if looks and looks != language.code else "", chosen=language.name,

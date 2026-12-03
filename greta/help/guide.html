@@ -97,7 +97,9 @@ service, or Anthropic. Choosing a provider fills in its usual address.</td></tr>
 <tr><td>Model – judging &amp; summarising</td><td>The model that decides applicability and compares requirements with commitments.
 Quality matters more than speed. It may be the same model as above.</td></tr>
 <tr><td>Parallel calls</td><td>How many requests are sent at the same time. Keep 1 for a local model; hosted services can take more.</td></tr>
-<tr><td><b>Fetch model list</b></td><td>Asks the service which models it offers and fills the two model lists.</td></tr>
+<tr><td><b>Fetch model list</b></td><td>Asks the service which models it offers and fills the lists of models. For
+Ollama, and for the connection you have saved, GRETA asks by itself when you open Settings; press the button after
+fetching a new model, or after writing a new address or key.</td></tr>
 <tr><td><b>Test connection</b></td><td>Asks both models for a short answer and says “OK” with the time each took, or
 which model did not answer and why. When the two are the same model it is asked once. The button is grey until both
 models are chosen.</td></tr>
@@ -120,13 +122,14 @@ be read by something that can read pictures, and under <b>Scanned pages</b> you 
 Nothing is sent anywhere. It says how sure it is of every word, and a page is used only when it is sure.</td>
 <td>Always a good start. It reads clearly scanned, typed pages well. It does not read handwriting, and it usually
 leaves out filled-in forms and poor scans.</td></tr>
-<tr><td><b>The model that reads the documents</b></td><td>The model under “Model – reading documents”, if it can
-read pictures. Some seconds per page, and every page is read twice.</td>
-<td rowspan="2">Tesseract leaves out pages that matter: text in two languages, weaker scans, printed forms with
-writing on them. Or Tesseract cannot be installed.</td></tr>
-<tr><td><b>Another model that can read pictures</b></td><td>A model you name in the field that appears, at the same
-service: for instance a small model made for reading pages, which is faster.</td></tr>
+<tr><td><b>A model that can read pictures</b></td><td>You choose it in the list below: the model that reads the
+documents, or another model at the same service. Some seconds per page, and every page is read twice.</td>
+<td>Tesseract leaves out pages that matter: text in two languages, weaker scans, printed forms with writing on them.
+Or Tesseract cannot be installed.</td></tr>
 </table>
+<p>With Ollama the list holds only the models that say they can read pictures. A small model made for reading pages,
+<code>maternion/LightOnOCR-2:1b</code>, stands near the top and is marked; if Ollama does not have it, GRETA shows
+the command that fetches it. Other services do not say which models read pictures, so their list holds all of them.</p>
 <p>The <b>Status</b> line says whether the choice can do the job: whether Tesseract was found, or whether the model
 can read pictures. <b>Test reading</b> shows the model a small test picture and tells you whether it read what is on it.</p>
 <p><b>How a model's reading is checked.</b> A program like Tesseract says how sure it is. A model does not: it writes
@@ -153,6 +156,13 @@ reading is not reliable, and a half-read page would give quotes that are not in 
 listed in the report so that you can check it by hand.</td></tr>
 <tr><td>A photo, a map, a drawing</td><td>Nothing to read. Counted, not listed.</td></tr>
 </table>
+<p>A page on which hardly a word was read is taken for a picture only if it looks like one. A page that is mostly
+white with a little dark on it, as a page of writing or a filled-in list is, is left out and listed instead.</p>
+<a name="poor"></a>
+<p><b>Poor reading.</b> When at least three scanned pages with writing, and at least one in five of them, could not be
+read, GRETA says so: “⚠ poor reading” beside the document in the lists, a warning before and during a run, and a
+sentence on the Results tab and in the report. Much may then be missing from the analysis. Try another reader, or check
+the pages by hand. GRETA never changes the reader by itself. The limits are starting values that have not been measured.</p>
 <p><b>Changing the choice</b> discards nothing. What each reader has read is kept, so changing back costs no time.
 Reports with scanned pages are analysed again on the next run, because their text has changed; the estimate shows it.
 A report made before the change carries a note that it is out of date.</p>

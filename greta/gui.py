@@ -468,16 +468,32 @@ def mark(kind: str) -> QIcon:
     return _MARKS[kind]
 
 
+_poor: dict[tuple, bool] = {}        # (file, reader, its readings) → is the reading poor
+
+
+def poor_read(d) -> bool:
+    """Is much of what is scanned in this document left out? Kept until its readings change."""
+    if not d["sha"]:
+        return False
+    key = (d["sha"], pdf_text.scan_reader()["tag"], pdf_text.reading_stamp(d["sha"]))
+    if not key[2]:
+        return False                  # nothing has been read from pictures
+    if key not in _poor:
+        _poor[key] = bool(wording.poor(pdf_text.reading(pdf_text.page_states(d["relpath"], d["sha"]))))
+    return _poor[key]
+
+
 def doc_state(con, d, kind: str) -> tuple[str, bool]:
     """The status of a document as its lists show it, on the Documents tab and in “What to run”
     on the Analysis tab: (text, done). Done = a law that is ready, an ESIA report that is analysed."""
     table = "requirements" if kind == "regulation" else "commitments"
+    flag = f" · {wording.POOR_FLAG}" if poor_read(d) else ""
     n = con.execute(f"SELECT COUNT(*) FROM {table} WHERE doc_id=?", (d["id"],)).fetchone()[0]
     if kind == "regulation":
         st = pipeline.law_status(con, d)
-        return wording.law_status_text(st, n, bool(d["scanned"])), st == "ready"
+        return wording.law_status_text(st, n, bool(d["scanned"])) + flag, st == "ready"
     st = pipeline.esia_status(con, d)
-    return wording.esia_status_text(st, n, bool(d["scanned"])), st == "analysed"
+    return wording.esia_status_text(st, n, bool(d["scanned"])) + flag, st == "analysed"
 
 
 class Outcome(QFrame):
@@ -1060,11 +1076,12 @@ class DocumentsTab(QWidget):
         """How the pages of a document were read: scanned pages, pages left out, a law that
         is a scan. Kept per file, because working it out means opening the stored text."""
         who = pdf_text.scan_reader()
-        key = (d["sha"], who["tag"], pdf_text.ocr_mark(d["sha"] or ""))
+        key = (d["sha"], who["tag"], pdf_text.reading_stamp(d["sha"] or ""))
         if key not in self._tips:
             r = pdf_text.reading(pdf_text.page_states(d["relpath"], d["sha"]), who["name"])
             scan = wording.SCAN_TIP if r["pages"] and r["scan"] >= 0.5 * r["pages"] else ""
-            self._tips[key] = " ".join(x for x in (scan, wording.reading_tip(r)) if x)
+            flag = wording.poor_reading(d["title"], r)
+            self._tips[key] = " ".join(x for x in (flag, scan, wording.reading_tip(r)) if x)
         return self._tips[key]
 
     def _select(self, doc_id, on) -> bool:
@@ -1891,6 +1908,8 @@ class SettingsTab(QWidget):
     tested = Signal(str)             # result of "Test connection", sent from a background thread
     seen = Signal(str, object)       # (model, can it read pictures: True / False / None), from a background thread
     read_tested = Signal(str)        # result of "Test reading", from a background thread
+    listed = Signal(object, object, object, str)   # (connection, models, those that read pictures or None, error)
+    AUTO_LIST = True                 # ask the service for its models unasked (off while GRETA draws itself)
     instructions_wanted = Signal()   # the button that opens the window with the instructions (prompts)
 
     def __init__(self):
@@ -2014,18 +2033,20 @@ class SettingsTab(QWidget):
         roomy(f3)
         self._f3 = f3
         self.reader = QComboBox()
-        for key in ("tesseract", "same", "other"):
+        for key in ("tesseract", "model"):
             self.reader.addItem(wording.READER_LABELS[key], key)
-        chosen = "tesseract" if s["llm"]["scan_reader"] != "model" else ("other" if s["llm"]["models"]["ocr"] else "same")
-        self.reader.setCurrentIndex(self.reader.findData(chosen))
+        self.reader.setCurrentIndex(self.reader.findData("model" if s["llm"]["scan_reader"] == "model" else "tesseract"))
         self.m_ocr = QComboBox(editable=True)
-        self.m_ocr.setCurrentText(s["llm"]["models"]["ocr"])
-        self.m_ocr.lineEdit().setPlaceholderText("the name of a model that can read pictures")
+        self.m_ocr.lineEdit().setPlaceholderText(wording.OCR_MODEL_PLACEHOLDER)
+        self._offer_readers([], s["llm"]["models"]["ocr"])
         f3.addRow("Read scanned pages with", self.reader)
         f3.addRow("Model for scanned pages", self.m_ocr)
         self.ocr = QLabel()
         self.ocr.setWordWrap(True)
         f3.addRow("Status", self.ocr)
+        self.to_get = Wrapped(objectName="caption")
+        self.to_get.setTextInteractionFlags(Qt.TextSelectableByMouse)       # the command can be copied
+        f3.addRow(self.to_get)
         self.b_read = QPushButton("Test reading")
         self.b_read.setToolTip("Shows the model a small test picture and checks that it reads what is on it.")
         self.b_read.clicked.connect(self.test_reading)
@@ -2086,6 +2107,9 @@ class SettingsTab(QWidget):
         lay.addLayout(pair)
         lay.addStretch()
         self._testing = False
+        self._asked_for = None           # the connection whose models were last asked for
+        self._installed = None           # the models Ollama has, once it has said
+        self.listed.connect(self._listed)
         self.tested.connect(self._tested)
         self._models_changed()
         self._logo_preview()
@@ -2098,6 +2122,7 @@ class SettingsTab(QWidget):
         for box in (self.reader, self.provider):
             box.currentIndexChanged.connect(self._reader_changed)
         self.base_url.editingFinished.connect(self._reader_changed)
+        self.base_url.editingFinished.connect(self.list_unasked)
         self.language.currentIndexChanged.connect(self._language_changed)
         self._language_changed()                 # also says whether the scanned pages can be read (_reader_changed)
 
@@ -2118,6 +2143,7 @@ class SettingsTab(QWidget):
     def _provider_changed(self):
         k = self.provider.currentData()
         self.base_url.setText(config.PROVIDERS[k]["base_url"])
+        self.list_unasked()
 
     def pick_logo(self):
         p, _ = QFileDialog.getOpenFileName(self, "Logo", "", "Images (*.png *.jpg *.jpeg)")
@@ -2148,14 +2174,41 @@ class SettingsTab(QWidget):
     def _scan_model(self) -> str:
         """The model that would read the scanned pages with the choices as they stand ('' = none)."""
         kind = self.reader.currentData()
-        return {"tesseract": "", "same": self.m_extract.currentText().strip(),
-                "other": self.m_ocr.currentText().strip()}[kind]
+        if kind == "tesseract":
+            return ""
+        return self.ocr_value() or self.m_extract.currentText().strip()
+
+    def ocr_value(self) -> str:
+        """The model named for scanned pages ('' = the model that reads the documents)."""
+        text = self.m_ocr.currentText().strip()
+        i = self.m_ocr.findText(text)
+        return str(self.m_ocr.itemData(i) or "") if i >= 0 else text
+
+    def _offer_readers(self, models: list[str], chosen: str):
+        """Fill the list of models for scanned pages: the one that reads the documents first,
+        then the one made for reading pages when it is there, then the others."""
+        box, best = self.m_ocr, llm.RECOMMENDED_READER
+        box.blockSignals(True)
+        box.clear()
+        box.addItem(wording.OCR_SAME, "")
+        for m in sorted(models, key=lambda m: m != best):
+            box.addItem(m + (wording.OCR_RECOMMENDED if m == best else ""), m)
+        i = box.findData(chosen)
+        if i >= 0:
+            box.setCurrentIndex(i)
+        else:
+            box.setCurrentText(chosen)
+        box.blockSignals(False)
 
     def _reader_changed(self, *_):
         """Show what belongs to the chosen reader of scanned pages, and say whether it can do the job."""
         kind = self.reader.currentData()
-        self._f3.setRowVisible(self.m_ocr, kind == "other")
+        self._f3.setRowVisible(self.m_ocr, kind == "model")
         self.b_read.setVisible(kind != "tesseract")
+        missing = (kind == "model" and self.provider.currentData() == "ollama" and self._installed is not None
+                   and llm.RECOMMENDED_READER not in self._installed)
+        self.to_get.setText(wording.reader_to_get(llm.RECOMMENDED_READER) if missing else "")
+        self._f3.setRowVisible(self.to_get, missing)
         points = wording.READER_HINT["tesseract" if kind == "tesseract" else "model"] + (wording.READER_CHANGE,)
         self.reader_hint.setText("<small>" + "<br>".join(f"• {esc(x)}" for x in points) + "</small>")
         if kind == "tesseract":
@@ -2165,9 +2218,10 @@ class SettingsTab(QWidget):
                                                 chosen.name, chosen.tesseract))
             return
         model, s = self._scan_model(), self.current()
+        same = not self.ocr_value()
         if not model:
             self._seen_for = None
-            self.ocr.setText(wording.reader_model_status("", None, kind == "same"))
+            self.ocr.setText(wording.reader_model_status("", None, same))
             return
         if (model, s["llm"]["provider"], s["llm"]["base_url"]) == self._seen_for:
             return
@@ -2179,7 +2233,7 @@ class SettingsTab(QWidget):
         if self.reader.currentData() == "tesseract" or model != self._scan_model():
             return                              # the choice changed while the question was out
         secs, measured = llm.seconds_per_picture(self.current())
-        self.ocr.setText(wording.reader_model_status(model, sees, self.reader.currentData() == "same", secs, measured))
+        self.ocr.setText(wording.reader_model_status(model, sees, not self.ocr_value(), secs, measured))
 
     def test_reading(self):
         """Show the chosen model a test picture — in a background thread, like "Test connection"."""
@@ -2209,9 +2263,9 @@ class SettingsTab(QWidget):
         kind = self.reader.currentData()
         s["llm"].update(provider=self.provider.currentData(), base_url=self.base_url.text().strip(),
                         api_key=self.api_key.text().strip(), parallel_calls=self.parallel.value(),
-                        scan_reader="tesseract" if kind == "tesseract" else "model")
+                        scan_reader=kind)
         s["llm"]["models"] = {"extract": self.m_extract.currentText().strip(), "reason": self.m_reason.currentText().strip(),
-                              "ocr": self.m_ocr.currentText().strip() if kind == "other" else ""}
+                              "ocr": self.ocr_value() if kind == "model" else ""}
         s["documents"]["language"] = self.language.currentData()
         s["org"].update(name=self.org_name.text().strip(), department=self.org_dept.text().strip(),
                         country=self.org_country.text().strip(), prepared_by=self.prepared_by.text().strip(),
@@ -2225,20 +2279,64 @@ class SettingsTab(QWidget):
         self.saved_note.setText(wording.settings_saved(time.strftime("%H:%M")))
         self.saved.emit()
 
-    def fetch_models(self):
-        try:
-            models = llm.list_models(self.current()["llm"])
-        except Exception as e:
-            self.status.setText(f"Could not fetch models: {e}")
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._asked_for is None:
+            self.list_unasked()
+
+    def list_unasked(self):
+        """Fill the lists of models without a button: for Ollama, and for the connection that is
+        saved. A key is not sent to an address the user is still writing."""
+        if not self.AUTO_LIST:
             return
-        for cb in (self.m_extract, self.m_reason, self.m_ocr):
+        now, saved = self.current()["llm"], config.load_settings()["llm"]
+        if self._connection(now) == self._asked_for:
+            return
+        if now["provider"] == "ollama" or self._connection(now) == self._connection(saved):
+            self.fetch_models()
+
+    @staticmethod
+    def _connection(s: dict) -> tuple:
+        return s["provider"], s["base_url"], s["api_key"]
+
+    def fetch_models(self):
+        """In a background thread: a service that does not answer must not freeze the window."""
+        s = self.current()["llm"]
+        asked = self._asked_for = self._connection(s)
+        self.status.setText("Fetching the list of models…")
+
+        def work():
+            try:
+                models = llm.list_models(s)
+                answer = (asked, models, llm.vision_models(s, models), "")
+            except Exception as e:
+                answer = (asked, [], None, str(e))
+            try:
+                self.listed.emit(*answer)
+            except RuntimeError:                  # the window has been closed meanwhile
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def _listed(self, asked, models, vision, error):
+        if asked != self._connection(self.current()["llm"]):
+            return                                # the connection was changed while the question was out
+        for cb in (self.m_extract, self.m_reason):
             cur = cb.currentText()
             cb.blockSignals(True)
             cb.clear()
             cb.addItems(models)
             cb.setCurrentText(cur)
             cb.blockSignals(False)
-        self.status.setText(f"{len(models)} models found.")
+        self._offer_readers(models if vision is None else vision, self.ocr_value())
+        self._installed = None if error or asked[0] != "ollama" else list(models)
+        self._seen_for = None
+        self._models_changed()
+        self._reader_changed()
+        if error:
+            self.status.setText(f"Could not fetch models: {error}")
+        else:
+            pictures = "" if vision is None else f" {len(vision)} of them read pictures."
+            self.status.setText(f"{len(models)} models found.{pictures}")
 
     def test(self):
         """In a background thread: a local model can take a minute to load, and the

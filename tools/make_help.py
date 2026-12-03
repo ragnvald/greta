@@ -245,6 +245,7 @@ def shots(con, eia):
     from PySide6.QtWidgets import QApplication, QTabWidget
     app = QApplication.instance() or QApplication([])
     theme.apply(app)
+    gui.SettingsTab.AUTO_LIST = False        # the pictures show nothing of this computer's models
     w = unseen(gui.MainWindow())
     w.resize(1250, 860)
     w.show()

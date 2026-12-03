@@ -671,6 +671,35 @@ def _pages(nums) -> str:
 
 UNSURE_WHY = "handwriting, a poor scan or a labelled drawing"
 
+# A document is flagged when much of what is scanned in it could not be read. Of the pages that
+# hold writing and are only a picture: at least this many, and this share, left out. Starting
+# values, not measured.
+POOR_PAGES = 3
+POOR_SHARE = 0.2
+POOR_FLAG = "⚠ poor reading"          # beside the status of a document in the lists
+
+
+def poor(r: dict) -> tuple[int, int] | None:
+    """(pages left out, scanned pages with writing) when a document's reading is poor, else None."""
+    left, tried = len(r.get("unsure") or []), len(r.get("unsure") or []) + len(r.get("ocr") or [])
+    return (left, tried) if left >= POOR_PAGES and left >= POOR_SHARE * tried else None
+
+
+def poor_advice(by: str = "") -> str:
+    other = "another model, or Tesseract," if by else "a model that reads pictures"
+    return (f"Try {other} under Settings, “Scanned pages”, or check the pages by hand. "
+            f"Handwriting is seldom read by any of them.")
+
+
+def poor_reading(title: str, r: dict) -> str:
+    """The flag raised before and during a run ('' = the reading is not poor)."""
+    got = poor(r)
+    if not got:
+        return ""
+    return (f"Poor reading of “{title}”: {got[0]} of {got[1]} scanned pages with writing could not be read "
+            f"reliably and are left out ({_pages(r['unsure'])}). Much may be missing from the analysis. "
+            f"{poor_advice(r.get('by') or '')}")
+
 
 def _dur(sec: float) -> str:
     """'8 seconds', '1 minute', '12 minutes' — a rough duration in words."""
@@ -721,7 +750,10 @@ def unread_caveat(r: dict) -> str:
     if not miss:
         return ""
     one = len(miss) == 1
-    return (f"{_count(len(miss), 'page')} of the report could not be read ({_pages(miss)}): scanned text that is "
+    got = poor(r)
+    flag = (f"Poor reading: {got[0]} of {got[1]} scanned pages with writing could not be read reliably. Much may "
+            f"be missing from this analysis. ") if got else ""
+    return (flag + f"{_count(len(miss), 'page')} of the report could not be read ({_pages(miss)}): scanned text that is "
             f"handwritten, poorly scanned or was not put through text recognition. A commitment, permit or approval "
             f"that appears only there is not in this analysis. Check {'that page' if one else 'those pages'} by hand "
             f"before concluding that something is missing.")
@@ -1030,8 +1062,16 @@ def ocr_status(engine: str, carried: bool = False, program: str = "", language: 
 
 # The choice on the Settings page: who reads the scanned pages. Shown under the choice.
 READER_LABELS = {"tesseract": "Tesseract – text recognition on this computer",
-                 "same": "The model that reads the documents",
-                 "other": "Another model that can read pictures"}
+                 "model": "A model that can read pictures"}
+OCR_SAME = "The model that reads the documents"      # first in the list of models for scanned pages
+OCR_RECOMMENDED = "  – made for reading pages"
+OCR_MODEL_PLACEHOLDER = "choose a model, or write its name"
+
+
+def reader_to_get(model: str) -> str:
+    """Said when Ollama lacks the small model made for reading pages."""
+    return (f"A small model made for reading pages can be fetched with the command “ollama pull {model}”. "
+            f"Then press “Fetch model list”.")
 READER_HINT = {        # a few points each, shown as a short list
     "tesseract": ("A free program on this computer: a second or two per page, and nothing is sent anywhere.",
                   "It says how sure it is of every word, so a page is used only when the reading is reliable.",
@@ -1638,13 +1678,17 @@ def doc_found(kind: str, n: int, compared: int | None = None) -> str:
 
 def doc_notes(*, unreadable: bool = False, left_out: list[int] | None = None, scanned: bool = False,
               advice: tuple[int, int] | None = None, looks: str = "", chosen: str = "", nothing: bool = False,
-              idle: bool = False, kind: str = "law", unseen: list[int] | None = None) -> list[str]:
+              idle: bool = False, kind: str = "law", unseen: list[int] | None = None,
+              poor_read: tuple[int, int] | None = None) -> list[str]:
     """What a reviewer should know about one document, as short sentences."""
     out = []
     if unreadable:
         out.append("No readable text (a scanned or protected PDF): nothing was read from it.")
     if unseen:
         out.append(f"Text that cannot be seen on the page was read, on {_pages(unseen)}: {UNSEEN_WAYS}.")
+    if poor_read:
+        out.append(f"Poor reading: {poor_read[0]} of {poor_read[1]} scanned pages with writing could not be read "
+                   f"reliably; much may be missing.")
     if left_out:
         out.append(f"{'Page' if len(left_out) == 1 else 'Pages'} {page_list(left_out)} could not be read reliably and "
                    f"{'is' if len(left_out) == 1 else 'are'} left out.")

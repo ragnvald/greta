@@ -353,6 +353,8 @@ class Pipeline:
                 continue
             r = pdf_text.reading(pdf_text.page_states(doc["relpath"], doc["sha"]), by)
             self.log(wording.ocr_log(doc["title"], r, len(res["pages"])))
+            if wording.poor(r):
+                self.log("WARNING: " + wording.poor_reading(doc["title"], r))
             if res.get("failed"):
                 self.log(f"  {res['failed']} scanned pages could not be processed — run again to retry")
 
@@ -1297,7 +1299,9 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
                 est.warnings.append(wording.ocr_waiting(doc["title"], waiting, False, by, waiting * per_page))
             elif r["not_read"] and not blind:
                 est.warnings.append(wording.ocr_missing(doc["title"], len(r["not_read"])))
-            if r["unsure"]:
+            if wording.poor(r):
+                est.warnings.append(wording.poor_reading(doc["title"], r))
+            elif r["unsure"]:
                 est.warnings.append(wording.ocr_unsure(doc["title"], r["unsure"], by))
             hidden = pdf_text.unseen(doc["relpath"], doc["sha"])
             if hidden:
