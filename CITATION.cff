@@ -1,9 +1,9 @@
 cff-version: 1.2.0
 message: "If you use GRETA, please cite it as below."
 type: software
-title: "GRETA: Gap and Risk Evaluation Tool for environmental Assessments"
+title: "GRETA desktop"
 abstract: >-
-  GRETA helps a reviewer check an environmental and social impact assessment (ESIA/EIA) against the law.
+  GRETA (Gap and Risk Evaluation Tool for environmental Assessments) helps a reviewer check an environmental and social impact assessment (ESIA/EIA) against the law.
   It reads the laws and extracts what they require of a project, reads the assessment and extracts what the
   proponent commits to, and reports which requirements the assessment covers, covers only in part, or does
   not answer. Every finding carries a verbatim quote and a page reference from the law and from the
@@ -12,7 +12,7 @@ authors:
   - family-names: Larsen
     given-names: Ragnvald
     affiliation: Mindland Consulting
-version: 0.6.2
+version: 0.7.0
 date-released: "2026-12-03"
 license: MIT
 repository-code: "https://github.com/ragnvald/greta"
