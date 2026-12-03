@@ -102,6 +102,28 @@ def _ocr_file(sha: str, tag: str = "") -> Path:
     return _text_dir() / (f"{sha}.ocr1.{tag}.json" if tag else f"{sha}.ocr1.json")
 
 
+def _raw_file(sha: str, tag: str, page: int) -> Path:
+    """What the reader answered for one page, as it answered: in a folder beside the readings,
+    one file a page, so that the readings themselves stay small."""
+    return _ocr_file(sha, tag).with_suffix(".raw") / f"p{page:04d}.json"
+
+
+def _keep_raw(sha: str, tag: str, page: int, how: dict, answers: list[str] | None) -> None:
+    """Keep the reader's own answers. The text GRETA uses is plain; here stays what that loses:
+    from the program the place of every word on the picture and how sure it is of it (its TSV),
+    from a model the headings and tables as it wrote them. A model answers twice, the second
+    time about the page laid on a sheet with a margin. Nothing reads these files yet, so one
+    that cannot be written stops nothing."""
+    if not answers:
+        return
+    f = _raw_file(sha, tag, page)
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(f, json.dumps({**how, "page": page, "answers": answers}))
+    except OSError:
+        pass
+
+
 def _clean(t: str) -> str:
     t = unicodedata.normalize("NFKC", t or "")  # ligatures ﬁ/ﬂ → fi/fl
     t = re.sub(r"-\n(?=[a-zß-öø-ÿ])", "", t)    # de-hyphenate line breaks (also before æ, ø, å, é …)
@@ -379,8 +401,9 @@ def ocr_engine(language: lang.Language | None = None) -> str:
 
 
 def _tesseract(exe: str, png: Path, data: str | None = None) -> dict | None:
-    """Read one picture of a page → {"text", "conf", "words"}; None when the program failed.
+    """Read one picture of a page → {"text", "conf", "words", "raw"}; None when the program failed.
     `conf` is the mean confidence of the words (0-100), the measure of whether to trust it.
+    `raw` is what the program wrote, a table with every word, its place and its confidence.
     `data`: the language data to read with; the language of the documents when not named."""
     data = data or lang.current().tesseract
     try:
@@ -406,7 +429,8 @@ def _tesseract(exe: str, png: Path, data: str | None = None) -> dict | None:
         if re.search(r"[A-Za-z]{2}", word):
             confs.append(conf)
     text = "\n".join(" ".join(ws) for _k, ws in sorted(lines.items()))
-    return {"text": _clean(text), "conf": round(sum(confs) / len(confs), 1) if confs else 0.0, "words": len(confs)}
+    return {"text": _clean(text), "conf": round(sum(confs) / len(confs), 1) if confs else 0.0, "words": len(confs),
+            "raw": [r.stdout]}
 
 
 # ---- a model as the reader
@@ -504,15 +528,21 @@ def _model_reading(settings: dict, pics: tuple[bytes, ...]) -> dict:
     Both readings are kept, so the rule can change without asking the model again.
     A reading that ran on until it was stopped, or went round in circles, is no reading:
     the page counts as not readable, however alike two such answers may be."""
-    got, lost = [], False
+    got, raw, lost = [], [], False
     for png in pics:
+        if lost:                                      # the first was no reading: no second is asked for
+            got.append("")
+            continue
         info: dict = {}
-        got.append("" if lost else _clean(_tidy(llm.read_picture(png, settings=settings, info=info))))
-        lost = lost or bool(info.get("cut")) or runaway(got[-1])
+        answer = llm.read_picture(png, settings=settings, info=info)
+        raw.append(info.get("raw", answer))
+        got.append(_clean(_tidy(answer)))
+        lost = bool(info.get("cut")) or runaway(got[-1])
     first, again = got
     text, ratio = ("", 0.0) if lost else both(first, again)
     return {"text": text, "first": first, "again": again, "conf": round(100 * ratio, 1),
-            "words": len([w for w in _WORD.findall(first) if len(w) > 1]), **({"lost": True} if lost else {})}
+            "words": len([w for w in _WORD.findall(first) if len(w) > 1]), **({"lost": True} if lost else {}),
+            "raw": raw}
 
 
 def _ocr_store(sha: str, tag: str | None = None) -> dict:
@@ -650,6 +680,9 @@ def ensure_ocr(relpath: str, sha: str, cancelled=lambda: False, workers: int = 1
                 if isinstance(pic, Path):
                     pic.unlink(missing_ok=True)
                 if entry is not None:
+                    entry = dict(entry)
+                    _keep_raw(sha, who["tag"], i + 1, {**head, "format": "answer" if by_model else "tsv"},
+                              entry.pop("raw", None))
                     store[str(i + 1)] = entry
                     done.append(i + 1)
             _measure(relpath, store)

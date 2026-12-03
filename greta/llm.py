@@ -364,14 +364,17 @@ def plain(text: str) -> str:
 def read_picture(png: bytes, *, settings: dict | None = None, max_tokens: int = 4000, info: dict | None = None) -> str:
     """What the model reads on a picture of a page ('' = it sees no text there). Not
     stored here: the caller keeps the readings with the document. `info["cut"]` tells
-    that the model did not stop by itself — it ran on, which is not a reading. Raises LLMError."""
+    that the model did not stop by itself — it ran on, which is not a reading;
+    `info["raw"]` is the answer as the model gave it. Raises LLMError."""
     settings = settings or load_settings()
+    info = info if info is not None else {}
     t0 = time.time()
     try:
         raw = _complete(settings, "ocr", READ_SYSTEM, READ_USER, max_tokens, image=png, as_json=False, info=info)
     except httpx.HTTPError as e:
         raise LLMError(f"Connection problem: {e}") from e
     _record(settings, "ocr", 0, time.time() - t0, kind="picture")
+    info["raw"] = raw
     return plain(raw)
 
 

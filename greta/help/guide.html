@@ -166,6 +166,11 @@ the pages by hand. GRETA never changes the reader by itself. The limits are star
 <p><b>Changing the choice</b> discards nothing. What each reader has read is kept, so changing back costs no time.
 Reports with scanned pages are analysed again on the next run, because their text has changed; the estimate shows it.
 A report made before the change carries a note that it is out of date.</p>
+<p><b>What the reader answered</b> is also kept for every scanned page it reads, as it came: from Tesseract every word
+with its place on the page and how sure it is of it, from a model its answer with the headings and tables it wrote.
+GRETA does not use this yet; the text it analyses is the same as without it. It lies in the <i>data</i> folder, under
+<i>cache/text</i>, and holds the words of the document, so look after it as you look after the document. Pages read
+before GRETA kept it have none.</p>
 <p class="note"><b>Confidential documents.</b> Tesseract works on your computer. A model receives a picture of every
 scanned page at the address under “Language model connection”. Use a model on your own computer for material that
 must not leave it.</p>

@@ -666,6 +666,56 @@ def test_real_ocr_reads_a_typed_page(tmp_path, monkeypatch):
     assert pdf_text.ensure_ocr("esia.pdf", "real") == {"pages": [2], "failed": 0}
     pages, states = pdf_text.read("esia.pdf", "real")
     assert states == ["text", "ocr"] and "environmental permit" in pages[1]
+    kept = json.loads((tmp_path / "cache/text/real.ocr1.raw/p0002.json").read_text(encoding="utf-8"))
+    assert kept["format"] == "tsv" and kept["answers"][0].split("\n")[0].split("\t")[-6:] == \
+        ["left", "top", "width", "height", "conf", "text"]                       # every word with its place
+
+
+def test_what_a_reader_answered_is_kept_as_it_came_and_the_text_is_as_before(tmp_path, monkeypatch):
+    from greta import llm, pdf_text
+    monkeypatch.setattr(pdf_text, "ROOT", tmp_path)
+    monkeypatch.setattr(pdf_text, "CACHE_DIR", tmp_path / "cache")
+    _scanned_pdf(tmp_path / "esia.pdf", pictures=1)
+
+    # A model: its two answers are kept to the letter, tables, empty cells and all.
+    _model_reader(monkeypatch, tag="m3")
+    answer = ("## 7. Water\n\n<table>\n  <tr>\n    <td>Nitrate</td>\n    <td></td>\n    <td>50</td>\n  </tr>\n</table>\n\n"
+              + "The limit holds at the outfall of the plant. " * 12)
+    as_given = "```markdown\n" + answer + "\n```"
+
+    def model(png, *, settings=None, max_tokens=4000, info=None):
+        if max_tokens == 300:
+            return "Permit number 424242"
+        info["raw"] = as_given
+        return answer
+    monkeypatch.setattr(llm, "read_picture", model)
+    assert pdf_text.ensure_ocr("esia.pdf", "s1") == {"pages": [2], "failed": 0}
+    pages, states = pdf_text.read("esia.pdf", "s1")
+    assert states == ["text", "ocr"] and "<td>" not in pages[1] and "##" not in pages[1] and "Nitrate" in pages[1]
+    kept = json.loads((tmp_path / "cache/text/s1.ocr1.m3.raw/p0002.json").read_text(encoding="utf-8"))
+    assert kept["answers"] == [as_given, as_given]
+    assert (kept["page"], kept["format"], kept["engine"]) == (2, "answer", "see-model")
+    assert "raw" not in json.loads((tmp_path / "cache/text/s1.ocr1.m3.json").read_text(encoding="utf-8"))["pages"]["2"]
+
+    # The program: what it wrote is kept, and the text is made from it as before.
+    tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n" + "".join(
+        f"5\t1\t1\t1\t1\t{n}\t{40 * n}\t90\t35\t12\t96\tword{'abcdefghij'[n % 10]}\n" for n in range(1, 61))
+    monkeypatch.setattr(pdf_text, "scan_reader", lambda: {"kind": "tesseract", "tag": "", "name": ""})
+    monkeypatch.setattr(pdf_text, "find_tesseract", lambda: "tesseract")
+    monkeypatch.setattr(pdf_text, "ocr_engine", lambda: "Tesseract test")
+    monkeypatch.setattr(pdf_text, "_tess_env", lambda exe: None)
+    monkeypatch.setattr(pdf_text.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": 0, "stdout": tsv})())
+    assert pdf_text.ensure_ocr("esia.pdf", "s1") == {"pages": [2], "failed": 0}
+    assert pdf_text.read("esia.pdf", "s1")[0][1].startswith("wordb wordc")
+    kept = json.loads((tmp_path / "cache/text/s1.ocr1.raw/p0002.json").read_text(encoding="utf-8"))
+    assert kept["answers"] == [tsv] and (kept["format"], kept["engine"]) == ("tsv", "Tesseract test")
+    assert "raw" not in json.loads((tmp_path / "cache/text/s1.ocr1.json").read_text(encoding="utf-8"))["pages"]["2"]
+
+    # A raw answer that cannot be written does not cost the reading.
+    _scanned_pdf(tmp_path / "other.pdf", pictures=1)
+    (tmp_path / "cache/text/s2.ocr1.raw").write_text("a file where the folder should be", encoding="utf-8")
+    assert pdf_text.ensure_ocr("other.pdf", "s2") == {"pages": [2], "failed": 0}
+    assert pdf_text.page_states("other.pdf", "s2") == ["text", "ocr"]
 
 
 def test_wording_for_scanned_pages():
@@ -815,7 +865,9 @@ def test_a_picture_goes_to_each_kind_of_model_server(monkeypatch):
     base = {"base_url": "http://x", "api_key": "k", "timeout_s": 5, "models": {"extract": "reader", "reason": "judge", "ocr": ""}}
     s = lambda provider, **m: {"llm": {**base, "provider": provider, "models": {**base["models"], **m}}}
 
-    assert llm.read_picture(b"PNG", settings=s("ollama")) == "Lease of 99 years"          # thinking and fences are dropped
+    info = {}
+    assert llm.read_picture(b"PNG", settings=s("ollama"), info=info) == "Lease of 99 years"          # thinking and fences are dropped
+    assert info["raw"] == "<think>hm</think>```\nLease of 99 years\n```"                  # … and kept in the answer as given
     url, body = sent[-1]
     assert url.endswith("/api/chat") and body["model"] == "reader" and "format" not in body     # the reading model, plain text
     assert body["messages"][1]["images"] == ["UE5H"]
