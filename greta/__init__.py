@@ -1,5 +1,5 @@
 """GRETA — Gap and Risk Evaluation Tool for environmental Assessments: ESIA/EIA reports compared with regulations."""
-__version__ = "0.6.1"
+__version__ = "0.6.2"
 COPYRIGHT = "Copyright (c) 2026 Ragnvald Larsen"       # GRETA's own code: MIT (LICENSE)
 SOURCE = "https://github.com/ragnvald/greta"
 CONTACT = "https://www.linkedin.com/in/ragnvald/"      # where the author can be asked a question (About, README)
