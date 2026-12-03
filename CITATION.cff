@@ -13,7 +13,7 @@ authors:
     given-names: Ragnvald
     affiliation: Mindland Consulting
 version: 0.8.0
-date-released: "2026-12-03"
+date-released: "2026-12-04"
 doi: 10.5281/zenodo.24802363
 license: MIT
 repository-code: "https://github.com/ragnvald/greta"
