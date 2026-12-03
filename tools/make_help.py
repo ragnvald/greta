@@ -340,10 +340,37 @@ def shots(con, eia):
     for x in (a.step_label, a.bar):
         x.show()
 
-    for i, name in ((2, "results"), (3, "settings")):
+    for i, name in ((2, "results"), (4, "settings")):
         tabs.setCurrentIndex(i)
         settle()
         snap(w, f"gui_{name}")
+    from PySide6.QtCore import Qt
+    talk = w.conversation                            # a made-up answer, as the engine hands one over
+    tabs.setCurrentWidget(talk)
+    settle()
+    talk.reports.blockSignals(True)
+    for i in range(talk.reports.count()):
+        item = talk.reports.item(i)
+        item.setCheckState(Qt.Checked if "Riverbend" in item.text() else Qt.Unchecked)
+    talk.reports.blockSignals(False)
+    name = ESIAS[0][0]
+    talk.replies = [{
+        "question": "What happens to the wash water, and is that enough under the law?", "found": "partly", "dropped": 0,
+        "answer": "The Riverbend report says that wash water will be collected in a lined settling pond before release. "
+                  "The Water and Rivers Act asks that effluent is treated to the prescribed standard before it is "
+                  "discharged; the passages looked at name no standard and no testing.",
+        "not_found": ["the discharge standard to be met", "testing of the water"], "listing": [], "unanalysed": [],
+        "words_only": False,
+        "evidence": [{"kind": "report", "title": name, "doc_id": 0, "page": 97,
+                      "quote": "Wash water will be collected in a lined settling pond before release."},
+                     {"kind": "law", "title": "Water and Rivers Act 2018 (demo)", "doc_id": 0, "page": 14,
+                      "quote": "Effluent shall be treated to the prescribed standard before discharge to any watercourse."}],
+        "looked": [{"report": name, "pages": [12, 13, 95, 96, 97, 108]}], "seconds": 11.0}]
+    talk._draw()
+    talk._buttons()
+    settle()
+    snap(w, "gui_conversation")
+    talk.start_over()
     unseen(w.prompts)
     w.prompts.resize(1150, 780)                      # the window Settings opens: the instruction for the
     w.prompts.open_()                                # comparison, in the standard wording

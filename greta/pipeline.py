@@ -789,11 +789,13 @@ class Pipeline:
         app, why = {}, {}
         for row in self.con.execute("SELECT req_id, applies, reason FROM applicability WHERE eia_id=?", (did,)):
             app[row["req_id"]], why[row["req_id"]] = row["applies"], row["reason"] or ""
-        # Only requirements judged applicable are compared; "unclear" ones are
-        # listed separately in the report for the reviewer to decide. General
-        # compliance duties (allow inspection, produce records…) are reported
-        # once as a block instead of as one finding each.
-        todo = [r for r in reqs if app.get(r["id"]) == "yes" and r["scope"] != "general"]
+        # Requirements judged applicable are compared. So are those the screening left undetermined:
+        # listed only, a requirement that does apply and is not met would never be seen. Their findings
+        # are marked `uncertain` here and are kept apart in the report, in none of its figures. General
+        # compliance duties (allow inspection, produce records…) are reported once as a block instead of
+        # as one finding each.
+        todo = [dict(r, uncertain=app[r["id"]] == "unclear") for r in reqs
+                if app.get(r["id"]) in ("yes", "unclear") and r["scope"] != "general"]
         # A requirement about content that the screening judged not to apply ("no", or "found" when an
         # earlier comparison found it all the same) is searched for too. Not those of a whole law set aside.
         aside = [dict(r, screened_out=why[r["id"]].split(wording.PART_FOUND)[0]) for r in reqs
@@ -848,6 +850,9 @@ class Pipeline:
             self.log(f"Gap analysis → {doc['title']} ({len(compare)} requirements vs {len(cms)} commitments"
                      + (f", {len(look)} looked up in the report's text" if look else "")
                      + (f", {len(aside)} of them judged not to apply" if aside else "") + ")")
+            doubtful = sum(1 for r in todo if r.get("uncertain"))
+            if doubtful:
+                self.log("  " + wording.uncertain_compared(doubtful))
             repeated = self.con.execute("SELECT COUNT(*) FROM commitments WHERE doc_id=?", (did,)).fetchone()[0] - len(cms)
             if repeated:
                 self.log("  " + wording.law_words_left_out(repeated))
@@ -864,7 +869,11 @@ class Pipeline:
                     rows.append((did, r["id"], "missing", "medium", "[]", "No related commitment was found in the report.",
                                  search.PROMISE, None, None, None, None))
             answers, missed = {}, []
-            for part in self._apart(pairs, of=lambda p: p[0]):
+            # The undetermined are asked about by themselves, after the others: every question about a
+            # requirement that applies is then word for word the one asked without them.
+            sure = [p for p in pairs if not p[0].get("uncertain")]
+            unsure = [p for p in pairs if p[0].get("uncertain")]
+            for part in self._apart(sure, of=lambda p: p[0]) + self._apart(unsure, of=lambda p: p[0]):
                 got, left = self._ask("gap", part, gap.GAP_BATCH, instructions.current("gap"), gap.gap_prompt, gap.parse_gap,
                                       self._label(doc, i, len(docs)), key=lambda p: p[0]["key"],
                                       wanted=lambda p: p[0]["method"] != search.REPORT)
@@ -1250,9 +1259,11 @@ def found(con, reg_ids: list[int], eia_ids: list[int]) -> dict[str, dict]:
                                  WHERE a.eia_id IN ({eq}) AND r.doc_id IN ({rq}) GROUP BY 1""", [*eia_ids, *reg_ids]):
             a[r[0]] = r[1]
         out["applicability"] = a
-        g = {"covered": 0, "partial": 0, "missing": 0}
+        g = {"covered": 0, "partial": 0, "missing": 0}        # not the findings on what is undetermined
         for r in con.execute(f"""SELECT g.status, COUNT(*) FROM gaps g JOIN requirements r ON r.id=g.req_id
-                                 WHERE g.eia_id IN ({eq}) AND r.doc_id IN ({rq}) GROUP BY 1""", [*eia_ids, *reg_ids]):
+                                 LEFT JOIN applicability a ON a.eia_id=g.eia_id AND a.req_id=g.req_id
+                                 WHERE g.eia_id IN ({eq}) AND r.doc_id IN ({rq}) AND COALESCE(a.applies,'')!='unclear'
+                                 GROUP BY 1""", [*eia_ids, *reg_ids]):
             if r[0] in g:
                 g[r[0]] = r[1]
         out["gap"] = g
@@ -1422,11 +1433,15 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
                 continue
             looked = sum(1 for r in todo if r["method"] == search.REPORT)
             compared_with = len(todo) - looked
+            doubtful = sum(1 for r in todo if r.get("uncertain") and r["method"] != search.REPORT)
         else:
             share = n_look / n_cmp if n_cmp and n_look else 0.0
             looked = n_cmp * APPLICABLE_SHARE * share
             compared_with = n_cmp * APPLICABLE_SHARE - looked
-        n, m = math.ceil(compared_with / gap.GAP_BATCH), math.ceil(looked * LOOK_CALLS)
+            doubtful = 0
+        # the undetermined are asked about in batches of their own
+        n = math.ceil((compared_with - doubtful) / gap.GAP_BATCH) + math.ceil(doubtful / gap.GAP_BATCH)
+        m = math.ceil(looked * LOOK_CALLS)
         c = math.ceil(looked * CHECKS_PER_LOOK)
         S["gap"].calls += n + m + c
         S["gap"].chars += n * 6000 + m * 13500 + c * 2800

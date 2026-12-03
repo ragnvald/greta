@@ -1201,3 +1201,60 @@ def test_a_review_against_guidelines_only_has_no_figures_for_laws(env, monkeypat
     assert ("Compared against", "1 guideline or standard (listed in section 7)") in report.cover_blocks(d)[1][1]
     assert report.build_pdf(con, 3, tmp / "r.pdf").stat().st_size > 2000
     assert report.build_docx(con, 3, tmp / "r.docx").stat().st_size > 2000
+
+
+def test_what_is_undetermined_is_compared_apart_and_counted_in_no_figure(env, monkeypatch):
+    con, fake, tmp = env
+    assert run(con)[0]
+    asked = [u for kind, u in fake.users if kind == "gap"]
+    before = report.collect(con, 3, SETTINGS)
+    assert before["uncertain"] == [] and sum(before["uncertain_counts"].values()) == 0
+
+    # the screen cannot decide about the waste requirement
+    waste = scalar(con, "SELECT id FROM requirements WHERE text LIKE '%hazardous waste%'")
+    plain = fake.__call__
+
+    def unsure(role, system, user, **kw):
+        out = plain(role, system, user, **kw)
+        if fake.calls[-1] == "applic":
+            out = {"results": [dict(r, applies="unclear", reason="no tank is described") if r["id"] == f"r{waste}" else r
+                               for r in out["results"]]}
+        return out
+    monkeypatch.setattr(llm, "call_json", unsure)
+    con.execute("DELETE FROM step_state WHERE doc_id=3 AND step IN ('applicability', 'gap')")
+    con.commit()
+    fake.users.clear()
+    ok, log = run(con)
+    assert ok and any("compared apart" in line for line in log)
+    # it is compared, by itself, and the question about the others no longer holds it
+    questions = [u for kind, u in fake.users if kind == "gap"]
+    assert sum(f"REQUIREMENT r{waste}" in u for u in questions) == 1
+    assert all(u.count("REQUIREMENT r") == 1 for u in questions if f"REQUIREMENT r{waste}" in u)
+    assert asked and not any(f"REQUIREMENT r{waste}" in u and u.count("REQUIREMENT r") > 1 for u in questions)
+
+    d = report.collect(con, 3, SETTINGS)
+    c, fu = d["counts"], d["funnel"]
+    assert [f["req_id"] for f in d["uncertain"]] == [waste] and d["uncertain"][0]["status"] == "covered"
+    assert waste not in [f["req_id"] for f in d["findings"]]
+    assert c["covered"] == before["counts"]["covered"] - 1 and d["uncertain_counts"]["covered"] == 1 and d["unclear"] == 1
+    assert fu["extracted"] - fu["authority"] - fu["outside"] == c["covered"] + c["partial"] + c["missing"] + c["n/a"] + d["unclear"] + d["n_general"]
+    assert report.not_compared(d) == [] and not d["incomplete"]
+    text = " ".join(report.glance_text(d))
+    assert "It was compared" not in text and "1 covered, 0 partial, 0 missing" in text
+    found = pipeline.found(con, [1, 2], [3])["gap"]
+    assert found == {k: c[k] for k in ("covered", "partial", "missing")}
+    assert report.build_pdf(con, 3, tmp / "u.pdf").stat().st_size > 2000
+    assert report.build_docx(con, 3, tmp / "u.docx").stat().st_size > 2000
+    from docx import Document
+    doc = Document(tmp / "u.docx")
+    words = "\n".join([p.text for p in doc.paragraphs] + [x.text for t in doc.tables for r in t.rows for x in r.cells])
+    assert wording.UNCERTAIN_INTRO in words and "Uncertain whether it applies: no tank is described" in words
+
+    # an analysis made before: the requirement is listed with the reason, as it was
+    con.execute("DELETE FROM gaps WHERE eia_id=3 AND req_id=?", (waste,))
+    con.commit()
+    old = report.collect(con, 3, SETTINGS)
+    assert old["uncertain"] == [] and [u["req_id"] for u in report.not_compared(old)] == [waste]
+    assert "compared with the report apart" not in " ".join(report.glance_text(old))
+    assert report.build_pdf(con, 3, tmp / "o.pdf").stat().st_size > 2000
+    assert report.build_docx(con, 3, tmp / "o.docx").stat().st_size > 2000

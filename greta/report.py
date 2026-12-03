@@ -37,9 +37,12 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
     summ = con.execute("SELECT text FROM summaries WHERE doc_id=?", (eia_id,)).fetchone()
     commit = {c["id"]: dict(c) for c in con.execute("SELECT * FROM commitments WHERE doc_id=?", (eia_id,))}
     rows = con.execute("""SELECT g.*, r.text AS req, r.quote AS rquote, r.section, r.page AS rpage,
-                                 r.topic, r.method_own, r.terms_own, d.title AS law, d.standing
+                                 r.topic, r.method_own, r.terms_own, d.title AS law, d.standing,
+                                 a.applies, a.reason AS applies_why
                           FROM gaps g JOIN requirements r ON r.id=g.req_id
-                          JOIN documents d ON d.id=r.doc_id WHERE g.eia_id=?""", (eia_id,)).fetchall()
+                          JOIN documents d ON d.id=r.doc_id
+                          LEFT JOIN applicability a ON a.eia_id=g.eia_id AND a.req_id=g.req_id
+                          WHERE g.eia_id=?""", (eia_id,)).fetchall()
     hidden = pdf_text.unseen(doc["relpath"], doc["sha"])      # text of the ESIA that cannot be seen on its pages
     findings = []
     for r in rows:
@@ -52,13 +55,18 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
             e["unseen"] = pdf_text.quotes_unseen(e.get("quote"), e.get("page"), hidden)
         f["unseen"] = any(e["unseen"] for e in f["evidence"])
         f["guide"] = f["standing"] == GUIDANCE
+        f["uncertain"] = f["applies"] == "unclear"       # compared although it could not be decided whether it applies
         findings.append(f)
     findings.sort(key=lambda f: (STATUS_ORDER[f["status"]], not (f["doubt"] or f["unseen"]),
                                  SEV_ORDER.get(f["severity"], 1), f["topic"]))
     # What comes of a guideline or a standard is kept apart from what the laws require: it has a
     # part of its own in the report and figures of its own, and is in none of the figures for the laws.
-    every, guided = findings, [f for f in findings if f["guide"]]
-    findings = [f for f in every if not f["guide"]]
+    # So is what was found on requirements it could not be decided about.
+    every = findings
+    doubtful = [f for f in every if f["uncertain"]]
+    guided = [f for f in every if f["guide"] and not f["uncertain"]]
+    findings = [f for f in every if not f["guide"] and not f["uncertain"]]
+    tally_of = lambda guide: {k: sum(1 for f in doubtful if f["guide"] == guide and f["status"] == k) for k in STATUS_ORDER}
     apart = lambda r: dict(r, guide=r["standing"] == GUIDANCE)
     na_all = [apart(r) for r in con.execute("""SELECT a.reason, a.applies, r.text AS req, r.section, r.topic, d.title AS law, d.standing
         FROM applicability a JOIN requirements r ON r.id=a.req_id JOIN documents d ON d.id=r.doc_id
@@ -76,7 +84,7 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
     counts = {k: sum(1 for f in findings if f["status"] == k) for k in STATUS_ORDER}
     n_looked = sum(1 for f in findings if f["method"] == "report")      # not compared with commitments
     counts["n/a"] = sum(1 for n in na_all if not n["guide"])
-    undetermined = [apart(r) for r in con.execute("""SELECT a.reason, r.text AS req, r.section, r.topic, r.page AS rpage, d.title AS law, d.standing
+    undetermined = [apart(r) for r in con.execute("""SELECT a.reason, r.id AS req_id, r.text AS req, r.section, r.topic, r.page AS rpage, d.title AS law, d.standing
         FROM applicability a JOIN requirements r ON r.id=a.req_id JOIN documents d ON d.id=r.doc_id
         WHERE a.eia_id=? AND a.applies='unclear' AND COALESCE(r.scope,'esia')!='general'
         ORDER BY d.title, r.id""", (eia_id,))]
@@ -108,6 +116,7 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
         guide = {"findings": guided, "selected": len(guide_ids), **funnel_of(guide_ids),
                  "counts": {k: sum(1 for f in guided if f["status"] == k) for k in STATUS_ORDER},
                  "na": sum(1 for n in na_all if n["guide"]), "unclear": sum(1 for u in undetermined if u["guide"]),
+                 "uncertain": tally_of(True),
                  "general": sum(len(g["items"]) for g in general.values() if g["guide"])}
     # Complete and current? Not if applicable requirements were never compared (the model
     # left them out), or if the "analysis finished" mark is gone because a law or the
@@ -171,6 +180,7 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
             "n_own_method": sum(1 for f in every if f["method_own"]),
             "n_own_words": sum(1 for f in every if f["terms_own"] and f["method"] == "report"), "n_doubt": sum(1 for f in every if f["doubt"]), "not_applicable": na, "laws_out": list(laws_out.values()), "regs": regs, "counts": counts,
             "unclear": unclear, "undetermined": undetermined,
+            "uncertain": doubtful, "uncertain_counts": tally_of(False),      # findings on the undetermined
             "general": list(general.values()), "n_general": n_general, "incomplete": incomplete, "funnel": funnel, "coverage": cov, "n_commitments": len(commit),
             "law_word_pages": [commit[i]["page"] for i in sorted(repeats)],
             "unseen_pages": sorted(hidden), "n_unseen": sum(1 for f in every if f["unseen"]),
@@ -336,7 +346,7 @@ def glance_text(d: dict) -> list[str]:
           f"the {n_laws} selected laws after four filters: {fu['authority']} bind only authorities, {fu['outside']} are "
           f"administrative duties an ESIA is not expected to answer (fees, formalities), {c['n/a']} do not apply to "
           f"this project, and {d['n_general']} are general or conditional duties listed once in section 4. "
-          f"For a further {d['unclear']} it could not be decided whether they apply (section 6). "
+          f"{wording.undetermined_further(d['unclear'], d['uncertain_counts'])} "
           + wording.compared_how(compared, d.get("n_looked", 0), d["n_commitments"]))
     p2 = (f"Covered ({c['covered']}): the report contains a commitment, or a statement that the thing is already "
           f"in place, that answers the requirement. "
@@ -436,6 +446,13 @@ def status_marks(f) -> str:
             + (f"\n{wording.UNSEEN_MARK}" if f.get("unseen") else ""))
 
 
+def not_compared(d: dict) -> list[dict]:
+    """The undetermined requirements without a finding: those of an analysis made before they were
+    compared, and any the model left unanswered."""
+    done = {f["req_id"] for f in d["uncertain"]}
+    return [u for u in d["undetermined"] if u["req_id"] not in done]
+
+
 def named(title: str, guide: bool) -> str:
     """A document as a table names it: one that is not a law says so."""
     return f"{title} ({wording.GUIDE_MARK})" if guide else title
@@ -450,7 +467,7 @@ def funnel_text(d: dict, examples: bool = True) -> list[str]:
                    f"authorities and {fu['outside']} are operational or administrative duties an ESIA is not expected "
                    f"to answer{' (fees, formalities, trade rules)' if examples else ''}; these were left out. Of the rest, "
                    f"{d['counts']['n/a']} were set aside as not applicable to this project, {d['unclear']} are "
-                   f"undetermined and {d['n_general']} are general or conditional duties listed in section 4 without "
+                   f"undetermined{wording.uncertain_note(d['uncertain_counts'])} and {d['n_general']} are general or conditional duties listed in section 4 without "
                    f"comparison.")
     if g:
         out.append(wording.guide_method(g))
@@ -516,6 +533,9 @@ def cover_blocks(d: dict) -> list[tuple[str, list[tuple[str, str]]]]:
             ("Requirements compared", str(compared) if laws else ""),
             ("Covered / partial / missing", f"{c['covered']} / {c['partial']} / {c['missing']}" if laws else ""),
             ("Indicative coverage", f"{d['coverage']:.0f}%" if laws else ""),
+            ("Applicability undetermined: covered / partial / missing",
+             " / ".join(str(d["uncertain_counts"][k]) for k in ("covered", "partial", "missing")) + " (kept apart)"
+             if sum(d["uncertain_counts"].values()) else ""),
             ("Guidelines and standards: covered / partial / missing",
              f"{g['counts']['covered']} / {g['counts']['partial']} / {g['counts']['missing']} (kept apart)" if g else "")]),
     ]
@@ -684,8 +704,7 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
     if g:           # under the figures for the laws and apart from them; alone when no law was selected
         page3 += [Spacer(1, 1.5 * mm), Paragraph(TALLY_GUIDES, Sb),
                   *tally(g["counts"], g["na"], g["unclear"], g["general"], bar=not d["n_selected"])]
-    page3 += [Paragraph("Left of the line: requirements compared with the report. Right of it: requirements that "
-                        "were not compared (sections 4 to 6).", S), Spacer(1, 2 * mm)]
+    page3 += [Paragraph(wording.RIGHT_OF_LINE if d["uncertain"] else wording.RIGHT_OF_LINE_PLAIN, S), Spacer(1, 2 * mm)]
     if d["incomplete"]:
         page3 += warning()
     for para in glance_text(d):
@@ -711,7 +730,9 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
         data = [[P("Requirement", Sb), P("Status", Sb), P("ESIA says", Sb), P("Assessment", Sb)]]
         for f in items:
             src, how = source_line(d, f)
-            under = " · ".join(x for x in (src, f["topic"].replace("_", " ")) if x)
+            under = " · ".join(x for x in (named(src, f["guide"] and f["uncertain"]), f["topic"].replace("_", " ")) if x)
+            if f["uncertain"]:
+                how = " — ".join(x for x in (how, wording.why_uncertain(f["applies_why"])) if x)
             data.append([
                 [P(f["req"], S), Paragraph(f"<font color='#7F8C8D'>{escape(under)}</font>"
                                            + (f"<br/><font color='#4A5A56'><i>{escape(how)}</i></font>" if how else ""), S)],
@@ -759,12 +780,18 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
                             [120, 60, 81])]
 
     if d["undetermined"]:
-        story += [PageBreak(), Paragraph("6. Applicability undetermined — for the reviewer to decide", H1),
-                  Paragraph("The project description did not allow a decision on whether these requirements apply. "
-                            "They were not compared with the report.", B),
-                  table([[P("Requirement", Sb), P("Source", Sb), P("Why undetermined", Sb)]]
-                        + [[P(x["req"], S), P(named(f"{x['law']} {x['section']}, p.{x['rpage']}", x["guide"]), S), P(x["reason"], S)] for x in d["undetermined"]],
-                        [120, 60, 81])]
+        left = not_compared(d)
+        story += [PageBreak(), Paragraph(wording.UNCERTAIN_HEADING, H1)]
+        if d["uncertain"]:
+            story.append(Paragraph(escape(wording.UNCERTAIN_INTRO), B))
+            findings_table(d["uncertain"], f"Compared, apart from the rest ({len(d['uncertain'])})")
+        if left:
+            if d["uncertain"]:
+                story.append(Paragraph(wording.NOT_COMPARED_HEADING, H2))
+            story += [Paragraph(escape(wording.NOT_COMPARED_INTRO), B),
+                      table([[P("Requirement", Sb), P("Source", Sb), P("Why undetermined", Sb)]]
+                            + [[P(x["req"], S), P(named(f"{x['law']} {x['section']}, p.{x['rpage']}", x["guide"]), S), P(x["reason"], S)] for x in left],
+                            [120, 60, 81])]
 
     used = laws_text(d)
     cut = used.index(wording.IDLE_HEADING) if d["idle"] else len(used)
@@ -867,7 +894,7 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
         for lbl, v in (("Covered", c["covered"]), ("Partial", c["partial"]), ("Missing", c["missing"]),
                        ("Total compared with the report", c["covered"] + c["partial"] + c["missing"]),
                        ("Not compared: set aside as not applicable", na),
-                       ("Not compared: applicability undetermined", unclear),
+                       ("Not counted: applicability undetermined (section 6)", unclear),
                        ("Not compared: general and conditional duties", general)):
             r = t.add_row().cells
             r[0].text, r[1].text = lbl, str(v)
@@ -893,9 +920,10 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
              for st, head in zip(("missing", "partial", "covered"), findings_headings(d))]
     if g:               # one table, the missing first: apart from what the laws require
         parts.append((g["findings"], wording.GUIDE_HEADING, wording.GUIDE_INTRO))
-    for items, head, intro in parts:
+
+    def findings_table(items, head, intro):
         if not items:
-            continue
+            return
         doc.add_heading(head, 2)
         if intro:
             doc.add_paragraph(intro)
@@ -906,6 +934,9 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
         for f in items:
             r = t.add_row().cells
             src, how = source_line(d, f)
+            src = named(src, f["guide"] and f["uncertain"])
+            if f["uncertain"]:
+                how = " — ".join(x for x in (how, wording.why_uncertain(f["applies_why"])) if x)
             r[0].text = f"{f['req']}\n[{src}]" + (f"\n{how}" if how else "")
             r[1].text = ""
             run = r[1].paragraphs[0].add_run(f"{f['status'].upper()}\n{status_marks(f)}")
@@ -916,6 +947,9 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
         for row in t.rows:
             for cell, w in zip(row.cells, (85, 20, 80, 76)):
                 cell.width = Mm(w)
+
+    for part in parts:
+        findings_table(*part)
 
     if d["general"]:
         doc.add_heading("4. General and conditional duties", 1)
@@ -961,14 +995,17 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
              [(x["req"], named(f"{x['law']} {x['section']}", x["guide"]), x["reason"]) for x in d["not_applicable"]])
 
     if d["undetermined"]:
-        doc.add_heading("6. Applicability undetermined — for the reviewer to decide", 1)
-        t = doc.add_table(rows=1, cols=3)
-        t.style = "Light Grid"
-        for i, h in enumerate(("Requirement", "Source", "Why undetermined")):
-            t.rows[0].cells[i].text = h
-        for n in d["undetermined"]:
-            r = t.add_row().cells
-            r[0].text, r[1].text, r[2].text = n["req"], named(f"{n['law']} {n['section']}, p.{n['rpage']}", n["guide"]), n["reason"]
+        left = not_compared(d)
+        doc.add_heading(wording.UNCERTAIN_HEADING, 1)
+        if d["uncertain"]:
+            doc.add_paragraph(wording.UNCERTAIN_INTRO)
+            findings_table(d["uncertain"], f"Compared, apart from the rest ({len(d['uncertain'])})", "")
+        if left:
+            if d["uncertain"]:
+                doc.add_heading(wording.NOT_COMPARED_HEADING, 2)
+            doc.add_paragraph(wording.NOT_COMPARED_INTRO)
+            grid(("Requirement", "Source", "Why undetermined"),
+                 [(x["req"], named(f"{x['law']} {x['section']}, p.{x['rpage']}", x["guide"]), x["reason"]) for x in left])
 
     doc.add_heading("7. Method and limitations", 1)
     for para in funnel_text(d, examples=False):

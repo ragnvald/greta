@@ -423,6 +423,43 @@ def vision_models(llm: dict, models: list[str]) -> list[str] | None:
     return [m for m, s in said if s]
 
 
+def ask_json(role: str, system: str, user: str, *, settings: dict, max_tokens: int = 900) -> Any | None:
+    """One question of a conversation → parsed JSON, or None when the answer cannot be used. Nothing
+    is kept: neither the answer nor the time it took, which would skew the estimates of a run."""
+    for attempt in (1, 2):
+        try:
+            data = parse_json(_complete(settings, role, system, user, max_tokens * attempt))
+        except httpx.HTTPError as e:
+            raise LLMError(f"Connection problem: {e}") from e
+        if data is not None:
+            return data
+    return None
+
+
+SEARCH_MODEL = "nomic-embed-text"       # small, searches by meaning in a conversation; a name Ollama can fetch
+
+
+def embed(settings: dict, model: str, texts: list[str]) -> list[list[float]]:
+    """The meaning of each text as numbers, from a model made for that, at the configured service."""
+    llm = settings["llm"]
+    base = llm["base_url"].rstrip("/")
+    out: list[list[float]] = []
+    try:
+        with httpx.Client(timeout=llm["timeout_s"]) as c:
+            for i in range(0, len(texts), 32):
+                body = {"model": model, "input": texts[i:i + 32]}
+                url = f"{base}/api/embed" if llm["provider"] == "ollama" else f"{base}/embeddings"
+                data = _post(c, url, _headers(llm), body)
+                got = data["embeddings"] if llm["provider"] == "ollama" else \
+                    [x["embedding"] for x in sorted(data["data"], key=lambda x: x.get("index", 0))]
+                if len(got) != len(body["input"]):
+                    raise LLMError(f"{model} answered for {len(got)} of {len(body['input'])} texts")
+                out += got
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+        raise LLMError(f"{model}: {type(e).__name__}: {e}") from e
+    return out
+
+
 def list_models(llm: dict) -> list[str]:
     base = llm["base_url"].rstrip("/")
     try:

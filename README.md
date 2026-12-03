@@ -26,7 +26,12 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
    Check the time estimate first. Progress is kept; cancel and resume any time. Nothing that is done is done twice
    unless you ask for it: a right-click on a document on the Documents tab offers "Read again…" for one law and
    "Analyse again…" for one ESIA, and "Read or analyse again" on the Analysis tab does the same for all ticked documents.
-4. **Results**: review findings; export PDF or Word. PDFs are also written to `reports/`.
+4. **Results**: review findings; export PDF or Word. PDFs are also written to `reports/`. A requirement GRETA cannot
+   decide the applicability of is compared too, apart from the others: its finding is marked uncertain and counted in
+   none of the figures.
+5. **Conversation** (a trial): ask about the reports in your own words. An answer is made from the passages and
+   requirements a search brings, with quotations that link to the page; it can be wrong, and the guide says how far
+   it has been tried. The search goes by meaning too when a model for it is there (`ollama pull nomic-embed-text`).
 
 **To try GRETA** there are demonstration documents about Atlantia, an island state that does not exist: six laws and
 the impact assessments of a hospital, a hydropower dam and a gravel pit. "Add demonstration documents…" on the
@@ -63,7 +68,7 @@ python3.14 -m venv .venv_build && .venv_build/bin/pip install -r requirements_bu
 .venv_build/bin/python tools/build_mac.py --results-from . --dmg
 ```
 The app keeps its documents and results in `Documents/GRETA`, not in the folder of the code. It carries its own
-Tesseract (English and Norwegian), so nothing has to be installed for scanned pages. It runs on Apple Silicon with macOS 26 or newer.
+Tesseract (English and Norwegian), so nothing has to be installed for scanned pages. It runs on Apple Silicon with the macOS of the computer that built it, or newer.
 Built like this it is signed for the Mac it was built on. For other Macs it needs a Developer ID signature and Apple's
 notarization: `--sign-id`, `--timestamp` and `--notarize`, explained in the first lines of `tools/build_mac.py`.
 

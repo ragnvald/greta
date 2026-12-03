@@ -1362,14 +1362,14 @@ def test_the_box_under_the_tabs_names_what_the_page_has():
     """Every tab opens with a heading and a few lines; the buttons a box names are the page's own."""
     import inspect
     from greta import gui, wording as w
-    for page in (w.PAGE_ANALYSIS, w.PAGE_RESULTS, w.PAGE_SETTINGS, w.PAGE_HELP):
+    for page in (w.PAGE_ANALYSIS, w.PAGE_RESULTS, w.PAGE_CONVERSATION, w.PAGE_SETTINGS, w.PAGE_HELP):
         assert len(page) >= 2 and all(page) and not page[0].endswith(".")
         assert all(line.endswith(".") for line in page[1:])
     assert w.PAGE_DOCUMENTS and w.SETTINGS_SAVE in " ".join(w.PAGE_SETTINGS)
     code = inspect.getsource(gui)
     for named in ("Export PDF", "Export Word", "About"):
         assert f"“{named}”" in " ".join(w.PAGE_RESULTS + w.PAGE_HELP) and f'"{named}"' in code
-    assert code.count("PageBox(wording.PAGE_") == 5    # one for each of the five tabs
+    assert code.count("PageBox(wording.PAGE_") == 6    # one for each of the six tabs
     assert w.settings_saved("14:02") == "Saved at 14:02."
     assert w.window_title("0.5.0").startswith("GRETA 0.5.0 — Gap and Risk") and "window_title(__version__)" in code
 

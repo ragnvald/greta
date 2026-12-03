@@ -1,4 +1,4 @@
-"""PySide6 desktop UI: Documents · Analysis · Results · Settings · Help."""
+"""PySide6 desktop UI: Documents · Analysis · Results · Conversation · Settings · Help."""
 from __future__ import annotations
 
 import html
@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QMenu, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget,
     QTextBrowser, QTextEdit, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import (ABOUT, CONTACT, COPYRIGHT, SOURCE, __version__, activity, config, db as dbm, demo, icon_art, instructions,
+from . import (ABOUT, CONTACT, COPYRIGHT, SOURCE, __version__, activity, chat, config, db as dbm, demo, icon_art, instructions,
                lang, llm, pdf_text, pipeline, report, search, theme, wording)
 
 STATUS_COLOR = {"missing": "#C0392B", "partial": "#B58900", "covered": "#2E8B57"}
@@ -1771,7 +1771,7 @@ class ResultsTab(QWidget):
         self.combo.currentIndexChanged.connect(self.load)
         top.addWidget(self.combo)
         self.flt = QComboBox()
-        self.flt.addItems(["All statuses", "missing", "partial", "covered"])
+        self.flt.addItems(["All statuses", "missing", "partial", "covered", wording.UNCERTAIN_FILTER])
         self.flt.currentIndexChanged.connect(self.load)
         top.addWidget(self.flt)
         top.addStretch()
@@ -1861,21 +1861,27 @@ class ResultsTab(QWidget):
             f"{'<tr><td><b>Coordinates</b></td><td>' + coords + '</td></tr>' if coords else ''}</table>"
             f"<p>{esc(report.with_km2(d['summary']))}</p><p>{esc(report.glance_text(d)[0])}</p>"
             + (f"<p><b>Covered {c['covered']} · Partial {c['partial']} · Missing {c['missing']} · "
-               f"Set aside {c['n/a']} · Undetermined {d['unclear']} · General duties {d['n_general']}</b> — indicative "
+               f"Set aside {c['n/a']} · Undetermined {d['unclear']}{wording.uncertain_note(d['uncertain_counts'])} · "
+               f"General duties {d['n_general']}</b> — indicative "
                f"coverage {d['coverage']:.0f}%</p>" if d["n_selected"] or not g else "")
             + (f"<p><b>{esc(report.TALLY_GUIDES)}: Covered {g['counts']['covered']} · Partial {g['counts']['partial']} · "
-               f"Missing {g['counts']['missing']} · Set aside {g['na']} · Undetermined {g['unclear']} · General duties "
-               f"{g['general']}</b></p>" if g else ""))
+               f"Missing {g['counts']['missing']} · Set aside {g['na']} · Undetermined {g['unclear']}"
+               f"{wording.uncertain_note(g['uncertain'])} · General duties {g['general']}</b></p>" if g else ""))
         flt = self.flt.currentText()
-        items = [f for f in d["findings"] + (g["findings"] if g else []) if flt.startswith("All") or f["status"] == flt]
+        # A status shows what applies; the findings on what is undetermined come last, or by themselves.
+        counted = d["findings"] + (g["findings"] if g else [])
+        items = (counted + d["uncertain"] if flt.startswith("All") else d["uncertain"] if flt == wording.UNCERTAIN_FILTER
+                 else [f for f in counted if f["status"] == flt])
         self.table.setRowCount(len(items))
         for r, f in enumerate(items):
             src = f"{f['law']}{', ' + f['section'] if f['section'] else ''}, p.{f['rpage']}"
             src += f" · {wording.GUIDE_MARK}" if f["guide"] else ""
             vals = [f["status"] + (f" · {wording.CHECK_QUOTE}" if f["doubt"] else "")
-                    + (f" · {wording.UNSEEN_MARK}" if f["unseen"] else ""), f["severity"],
+                    + (f" · {wording.UNSEEN_MARK}" if f["unseen"] else "")
+                    + (f" · {wording.UNCERTAIN_MARK}" if f["uncertain"] else ""), f["severity"],
                     wording.METHOD_LABELS["report" if f["method"] == "report" else "promise"], f["req"], src,
-                    report._ev_text(f, scanned=d["reading"]["ocr"]), f["rationale"]]
+                    report._ev_text(f, scanned=d["reading"]["ocr"]),
+                    f["rationale"] + (f"\n{wording.why_uncertain(f['applies_why'])}" if f["uncertain"] else "")]
             for ci, v in enumerate(vals):
                 it = QTableWidgetItem(v)
                 if ci == 0:
@@ -1901,6 +1907,322 @@ class ResultsTab(QWidget):
 
     def export_docx(self):
         self._export(report.build_docx, "Word")
+
+
+# ---------------------------------------------------------------- conversation
+class PageDialog(QDialog):
+    """A page of a PDF as it looks, the quotation marked, with the pages around it a step away. The
+    same page can be read as the text GRETA took from it, and the file opened elsewhere."""
+    WIDE = 820                               # points the page is shown in
+
+    def __init__(self, parent, title: str, page: int, texts: list[str], quote: str, pdf: Path):
+        super().__init__(parent)
+        self.title, self.texts, self.quote, self.pdf = title, texts, quote, pdf
+        self.first, self.page, self.total = page, page, len(texts)
+        screen = (parent.screen() if parent is not None else QApplication.primaryScreen()).availableGeometry()
+        self.resize(self.WIDE + 60, int(screen.height() * 0.86))
+        lay = QVBoxLayout(self)
+        self.sheet = QLabel(alignment=Qt.AlignHCenter | Qt.AlignTop)
+        self.scroll = QScrollArea(widgetResizable=True)
+        self.scroll.setWidget(self.sheet)
+        self.text = QTextBrowser()
+        lay.addWidget(self.scroll, 1)
+        lay.addWidget(self.text, 1)
+        self.note = Wrapped()
+        lay.addWidget(self.note)
+        row = QHBoxLayout()
+        self.back = QPushButton("◀")
+        self.back.clicked.connect(lambda _=False: self.show_page(self.page - 1))
+        self.on = QPushButton("▶")
+        self.on.clicked.connect(lambda _=False: self.show_page(self.page + 1))
+        self.where = QLabel()
+        self.as_text = QCheckBox(wording.PAGE_AS_TEXT)
+        self.as_text.toggled.connect(lambda _=False: self.show_page(self.page))
+        open_pdf = QPushButton(wording.CHAT_OPEN_PDF)
+        open_pdf.setToolTip(wording.CHAT_OPEN_PDF_TIP)
+        open_pdf.clicked.connect(lambda _=False: QDesktopServices.openUrl(QUrl.fromLocalFile(str(pdf))))
+        close = QPushButton(wording.CHAT_CLOSE)
+        close.clicked.connect(self.accept)
+        for x in (self.back, self.where, self.on, self.as_text):
+            row.addWidget(x)
+        row.addStretch()
+        row.addWidget(open_pdf)
+        row.addWidget(close)
+        lay.addLayout(row)
+        self.show_page(page)
+
+    def show_page(self, page: int):
+        self.page = max(1, min(page, self.total))
+        self.setWindowTitle(wording.page_title(self.title, self.page))
+        self.where.setText(wording.page_of(self.page, self.total))
+        self.back.setEnabled(self.page > 1)
+        self.on.setEnabled(self.page < self.total)
+        quote = self.quote if self.page == self.first else ""
+        self.text.setHtml(self.marked(self.texts[self.page - 1], quote))
+        drawn, said, down = False, "", None
+        if not self.as_text.isChecked():
+            try:
+                png, _total, down = pdf_text.page_picture(self.pdf, self.page, quote)
+                pm = QPixmap()
+                drawn = pm.loadFromData(png)
+                ratio = self.devicePixelRatioF()
+                pm = pm.scaledToWidth(int(self.WIDE * ratio), Qt.SmoothTransformation)
+                pm.setDevicePixelRatio(ratio)
+                self.sheet.setPixmap(pm)
+                if quote and down is None:
+                    said = wording.PAGE_NOT_MARKED
+            except Exception:                        # the file has gone, or cannot be drawn
+                said = wording.PAGE_NOT_DRAWN
+        self.scroll.setVisible(drawn)
+        self.text.setVisible(not drawn)
+        self.note.setText(said)
+        self.note.setVisible(bool(said))
+        # to the mark, with a little of what stands before it; otherwise to the head of the page
+        at = max(0, int(down * self.sheet.sizeHint().height()) - 120) if drawn and down is not None else 0
+        QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(at))
+
+    @staticmethod
+    def marked(text: str, quote: str) -> str:
+        """The page's text as rich text, the quotation highlighted where its words are found in a row."""
+        words = re.findall(r"\w+", quote or "")
+        hit = re.search(r"\W+".join(map(re.escape, words)), text, re.I) if words else None
+        if hit:
+            text = (esc(text[:hit.start()]) + "<span style='background:#FFE9A8'>" + esc(text[hit.start():hit.end()])
+                    + "</span>" + esc(text[hit.end():]))
+        else:
+            text = esc(text)
+        return "<p style='white-space:pre-wrap'>" + text + "</p>"
+
+
+class ConversationTab(QWidget):
+    """Questions about the assessments, answered from passages, requirements and findings (`chat`).
+    Nothing here changes a finding or a report."""
+    stage = Signal(int, str)                 # (which conversation, what is being done)
+    answered = Signal(int, object, object)   # (which conversation, the conversation, the reply)
+    failed = Signal(int, str)
+
+    def __init__(self, con):
+        super().__init__()
+        self.con = con
+        self.talk = None                     # the engine, made with the first question
+        self.replies: list[dict] = []
+        self._turn = 0                       # raised when a conversation is left: late answers are dropped
+        self._busy = self._asking = False
+        lay = QVBoxLayout(self)
+        lay.addWidget(PageBox(wording.PAGE_CONVERSATION[0], *map(esc, wording.PAGE_CONVERSATION[1:])))
+        row = QHBoxLayout()
+        left = QVBoxLayout()
+        left.addWidget(QLabel(f"<b>{esc(wording.CHAT_REPORTS)}</b>"))
+        self.reports = QListWidget()
+        self.reports.setMaximumWidth(300)
+        self.reports.setWordWrap(True)
+        self.reports.itemChanged.connect(self._picked)
+        left.addWidget(self.reports, 1)
+        row.addLayout(left)
+        right = QVBoxLayout()
+        self.view = QTextBrowser()
+        self.view.setOpenLinks(False)
+        self.view.anchorClicked.connect(self._open)
+        right.addWidget(self.view, 1)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        right.addWidget(self.status)
+        ask = QHBoxLayout()
+        self.question = QLineEdit()
+        self.question.setPlaceholderText(wording.CHAT_PLACEHOLDER)
+        self.question.returnPressed.connect(self.ask)
+        self.question.textChanged.connect(self._buttons)
+        self.b_ask = QPushButton(wording.CHAT_ASK)
+        self.b_ask.setProperty("primary", True)
+        self.b_ask.clicked.connect(lambda _=False: self.ask())
+        ask.addWidget(self.question, 1)
+        ask.addWidget(self.b_ask)
+        right.addLayout(ask)
+        foot = QHBoxLayout()
+        self.b_new = QPushButton(wording.CHAT_NEW)
+        self.b_new.clicked.connect(lambda _=False: self.start_over())
+        self.b_copy = QPushButton(wording.CHAT_COPY)
+        self.b_copy.clicked.connect(lambda _=False: QApplication.clipboard().setText(self.view.toPlainText()))
+        foot.addWidget(self.b_new)
+        foot.addWidget(self.b_copy)
+        foot.addStretch()
+        right.addLayout(foot)
+        row.addLayout(right, 1)
+        lay.addLayout(row, 1)
+        self.stage.connect(self._stage)
+        self.answered.connect(self._answered)
+        self.failed.connect(self._failed)
+        self.refresh_list()
+
+    def chosen(self) -> list[int]:
+        return [self.reports.item(i).data(Qt.UserRole) for i in range(self.reports.count())
+                if self.reports.item(i).checkState() == Qt.Checked]
+
+    def refresh_list(self):
+        """The reports there are now. The ticks stay; a conversation about a report that is gone, or
+        that has been analysed since, is started anew."""
+        now = chat.readable(self.con)
+        seen = [(d["id"], d["sha"], d["analysed"]) for d in now]
+        if seen == getattr(self, "_seen", None):
+            return
+        first = not hasattr(self, "_seen")
+        self._seen = seen
+        ticked = set(self.chosen())
+        if first or not ticked:
+            ticked = {d["id"] for d in now if d["analysed"]} if len([d for d in now if d["analysed"]]) == 1 else set()
+        self.reports.blockSignals(True)
+        self.reports.clear()
+        for d in now:
+            it = QListWidgetItem(d["title"] + ("" if d["analysed"] else f"\n({wording.CHAT_NOT_ANALYSED})"))
+            it.setData(Qt.UserRole, d["id"])
+            it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked if d["id"] in ticked else Qt.Unchecked)
+            self.reports.addItem(it)
+        self.reports.blockSignals(False)
+        self.start_over()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh_list()
+
+    def _picked(self, _item=None):
+        self.start_over()
+
+    def start_over(self):
+        self._turn += 1
+        self.talk, self.replies, self._asking = None, [], False
+        self.status.setText("")
+        self._draw()
+        self._buttons()
+
+    def set_busy(self, busy: bool):
+        """While an analysis runs the model has enough to do, and the findings are being made."""
+        self._busy = busy
+        if not busy:
+            self._seen = []                  # what the analysis made is read anew
+            if self.isVisible():
+                self.refresh_list()
+        self.status.setText(wording.CHAT_BUSY if busy else "")
+        self._buttons()
+
+    def _buttons(self, *_):
+        free = not (self._busy or self._asking)
+        self.b_ask.setEnabled(free and bool(self.chosen()) and bool(self.question.text().strip()))
+        self.reports.setEnabled(free)
+        self.b_new.setEnabled(free and bool(self.replies))
+        self.b_copy.setEnabled(bool(self.replies))
+
+    def ask(self):
+        text, ids = self.question.text().strip(), self.chosen()
+        if not text or self._busy or self._asking:
+            return
+        if not ids:
+            self.status.setText(wording.CHAT_NO_REPORT)
+            return
+        if len(ids) > chat.MAX_REPORTS:
+            self.status.setText(wording.CHAT_TOO_MANY.format(n=chat.MAX_REPORTS))
+            return
+        self._asking = True
+        self._buttons()
+        self.status.setText(wording.CHAT_LOOKING)
+        activity.note(wording.log_question(len(ids)))
+        turn, talk = self._turn, self.talk
+
+        def work():
+            say = lambda t: self.stage.emit(turn, t)
+            try:
+                mine = talk
+                if mine is None:
+                    con = dbm.connect()
+                    try:
+                        mine = chat.Conversation(con, ids, on_stage=say)
+                    finally:
+                        con.close()
+                self.answered.emit(turn, mine, mine.ask(text, on_stage=say))
+            except Exception as e:
+                try:
+                    self.failed.emit(turn, str(e) or type(e).__name__)
+                except RuntimeError:                  # the window has been closed meanwhile
+                    pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def _stage(self, turn: int, text: str):
+        if turn == self._turn:
+            self.status.setText(text)
+
+    def _answered(self, turn: int, talk, reply: dict):
+        if turn != self._turn:
+            return
+        self.talk, self._asking = talk, False
+        self.replies.append(reply)
+        self.question.clear()
+        self.status.setText(wording.chat_words_only(getattr(talk, "failed_search", "")) if reply["words_only"] else "")
+        self._draw()
+        self._buttons()
+
+    def _failed(self, turn: int, message: str):
+        if turn != self._turn:
+            return
+        self._asking = False
+        self.status.setText(f"Failed: {message}")
+        activity.note(f"A question could not be answered: {message}", activity.ERROR)
+        self._buttons()
+
+    @staticmethod
+    def reply_html(n: int, r: dict) -> str:
+        """One turn as rich text. Whatever the model or a document says is escaped."""
+        grey = "<span style='color:#6B6F6D'>{}</span>"
+        out = [f"<p><b>{esc(wording.CHAT_YOU)}:</b> {esc(r['question'])}</p>",
+               f"<p><b>{esc(wording.CHAT_GRETA)}:</b> {esc(r['answer'] or wording.CHAT_NOTHING)}</p>"]
+        if r["not_found"] and r["found"] != "no":
+            out.append(f"<p>{esc(wording.chat_not_found(r['not_found']))}</p>")
+        if r["evidence"]:
+            out.append("<ul>" + "".join(
+                f"<li>“{esc(e['quote'])}” — <a href='q:{n}:{i}'>{esc(e['title'])}"
+                f"{' (' + esc(wording.CHAT_LAW) + ')' if e['kind'] == 'law' else ''}, p.{e['page']}</a></li>"
+                for i, e in enumerate(r["evidence"])) + "</ul>")
+        for g, group in enumerate(r["listing"]):
+            out.append(f"<p><b>{esc(wording.chat_list_head(group['report'], group['kind'], group['n']))}</b></p><ul>")
+            for i, x in enumerate(group["rows"]):
+                judged = f" <i>({esc(x['status'])})</i>" if group["kind"] == "undetermined" and x["status"] else ""
+                out.append(f"<li>{esc(x['text'])}{judged} — <a href='l:{n}:{g}:{i}'>{esc(x['law'])}"
+                           f"{', ' + esc(x['section']) if x['section'] else ''}, p.{x['page']}</a></li>")
+            if group["n"] > len(group["rows"]):
+                out.append(f"<li>{esc(wording.chat_list_more(group['n'] - len(group['rows'])))}</li>")
+            out.append("</ul>")
+        small = [wording.chat_looked(r["looked"])] if r["looked"] else []
+        if r["dropped"]:
+            small.append(wording.chat_dropped(r["dropped"]))
+        if r["unanalysed"]:
+            small.append(wording.chat_unanalysed(r["unanalysed"]))
+        small.append(wording.chat_seconds(r["seconds"]))
+        out.append("<p><small>" + grey.format("<br>".join(map(esc, small))) + "</small></p><hr>")
+        return "".join(out)
+
+    def _draw(self):
+        if not self.replies:
+            self.view.setHtml(f"<p><i>{esc(wording.CHAT_EMPTY if self.reports.count() else wording.CHAT_NO_DOCUMENTS)}</i></p>")
+            return
+        self.view.setHtml("".join(self.reply_html(n, r) for n, r in enumerate(self.replies)))
+        QTimer.singleShot(0, lambda: self.view.verticalScrollBar().setValue(self.view.verticalScrollBar().maximum()))
+
+    def _open(self, url: QUrl):
+        """A link under an answer: the page, with the quotation marked."""
+        try:
+            kind, *at = url.toString().split(":")
+            at = [int(x) for x in at]
+            if kind == "q":
+                e = self.replies[at[0]]["evidence"][at[1]]
+                doc_id, page, quote = e["doc_id"], e["page"], e["quote"]
+            else:
+                x = self.replies[at[0]]["listing"][at[1]]["rows"][at[2]]
+                doc_id, page, quote = x["law_id"], x["page"], x.get("quote") or x["text"]
+            d = self.con.execute("SELECT title, relpath, sha FROM documents WHERE id=?", (doc_id,)).fetchone()
+            pages = pdf_text.load_pages(d["relpath"], d["sha"])
+        except (ValueError, IndexError, KeyError, TypeError):
+            return                            # the document has gone since the answer was given
+        if page and 0 < page <= len(pages):
+            PageDialog(self, d["title"], page, pages, quote, config.ROOT / d["relpath"]).exec()
 
 
 # ---------------------------------------------------------------- settings
@@ -1977,6 +2299,9 @@ class SettingsTab(QWidget):
         self.api_key.setPlaceholderText("not needed for local Ollama")
         self.m_extract = QComboBox(editable=True)
         self.m_reason = QComboBox(editable=True)
+        self.m_embed = QComboBox(editable=True)
+        self.m_embed.setCurrentText(s["llm"]["models"]["embed"])
+        self.m_embed.lineEdit().setPlaceholderText(wording.EMBED_PLACEHOLDER)
         self.m_extract.setCurrentText(s["llm"]["models"]["extract"])
         self.m_reason.setCurrentText(s["llm"]["models"]["reason"])
         self.parallel = QSpinBox(minimum=1, maximum=16, value=s["llm"]["parallel_calls"])
@@ -1985,6 +2310,7 @@ class SettingsTab(QWidget):
         f.addRow("API key", self.api_key)
         f.addRow("Model – reading documents", self.m_extract)
         f.addRow("Model – judging && summarising", self.m_reason)
+        f.addRow(wording.EMBED_LABEL, self.m_embed)
         f.addRow("Parallel calls", self.parallel)
         row = QHBoxLayout()
         b1 = QPushButton("Fetch model list")
@@ -2266,7 +2592,7 @@ class SettingsTab(QWidget):
                         api_key=self.api_key.text().strip(), parallel_calls=self.parallel.value(),
                         scan_reader=kind)
         s["llm"]["models"] = {"extract": self.m_extract.currentText().strip(), "reason": self.m_reason.currentText().strip(),
-                              "ocr": self.ocr_value() if kind == "model" else ""}
+                              "ocr": self.ocr_value() if kind == "model" else "", "embed": self.m_embed.currentText().strip()}
         s["documents"]["language"] = self.language.currentData()
         s["org"].update(name=self.org_name.text().strip(), department=self.org_dept.text().strip(),
                         country=self.org_country.text().strip(), prepared_by=self.prepared_by.text().strip(),
@@ -2321,7 +2647,7 @@ class SettingsTab(QWidget):
     def _listed(self, asked, models, vision, error):
         if asked != self._connection(self.current()["llm"]):
             return                                # the connection was changed while the question was out
-        for cb in (self.m_extract, self.m_reason):
+        for cb in (self.m_extract, self.m_reason, self.m_embed):
             cur = cb.currentText()
             cb.blockSignals(True)
             cb.clear()
@@ -2965,11 +3291,12 @@ class MainWindow(QMainWindow):
         self.docs = DocumentsTab(self.con)
         self.analysis = AnalysisTab(self.con, self.docs)
         self.results = ResultsTab(self.con)
+        self.conversation = ConversationTab(self.con)
         self.settings = SettingsTab()
         self.prompts = InstructionsDialog(self)      # opened from the Settings tab
         self.instructions = self.prompts.panel
         self.help = HelpTab()
-        for w, name in ((self.docs, "Documents"), (self.analysis, "Analysis"), (self.results, "Results"), (self.settings, "Settings"),
+        for w, name in ((self.docs, "Documents"), (self.analysis, "Analysis"), (self.results, "Results"), (self.conversation, "Conversation"), (self.settings, "Settings"),
                         (self.help, "Help")):
             tabs.addTab(w, name)
         self.settings.instructions_wanted.connect(self.prompts.open_)
@@ -2977,6 +3304,7 @@ class MainWindow(QMainWindow):
         self.instructions.saved.connect(lambda: activity.note(wording.LOG_INSTRUCTIONS))
         self.analysis.finished.connect(self.results.refresh_list)
         self.analysis.running.connect(self.docs.set_busy)
+        self.analysis.running.connect(self.conversation.set_busy)
         self.docs.reread.connect(lambda doc_id: (tabs.setCurrentWidget(self.analysis),
                                                  self.analysis.start(only_law=doc_id)))
         self.docs.reanalyse.connect(lambda doc_id: (tabs.setCurrentWidget(self.analysis),

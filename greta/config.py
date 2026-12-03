@@ -90,7 +90,7 @@ DEFAULTS = {
         # `extract` = high-volume reading of documents; `reason` = judgement
         # (applicability, gap assessment, summary). May be the same model.
         # `ocr` = reading scanned pages, when `scan_reader` is "model"; empty = the `extract` model.
-        "models": {"extract": "", "reason": "", "ocr": ""},
+        "models": {"extract": "", "reason": "", "ocr": "", "embed": ""},
         # How a page that is only a picture of text is read: "tesseract" (a program on this
         # computer) or "model" (a model that can read pictures, at the endpoint above).
         "scan_reader": "tesseract",
@@ -146,7 +146,7 @@ def _sanitise(s: dict) -> dict:
     for k in ("base_url", "api_key"):
         llm[k] = str(llm.get(k) or "").strip()
     m = llm.get("models") if isinstance(llm.get("models"), dict) else {}
-    llm["models"] = {r: str(m.get(r) or "").strip() for r in ("extract", "reason", "ocr")}
+    llm["models"] = {r: str(m.get(r) or "").strip() for r in ("extract", "reason", "ocr", "embed")}
     if llm.get("scan_reader") not in SCAN_READERS:
         llm["scan_reader"] = d["llm"]["scan_reader"]
     for k, lo, hi in (("parallel_calls", 1, 16), ("timeout_s", 10, 7200), ("chunk_chars", 1500, 20000)):

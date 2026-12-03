@@ -196,12 +196,13 @@ def step_done(step: str, done: int, of: int, found: dict | None = None) -> tuple
         parts = [f"{num(f.get('compare', 0))} to compare", f"{num(f.get('set_aside', 0))} set aside",
                  f"{num(f.get('unclear', 0))} undetermined"]
         tip = ["Requirements that apply to the project and are compared with the ESIA, requirements set aside because "
-               "they do not apply, and requirements that could not be decided from the project facts (listed in the "
-               f"report, not compared). Besides these, {num(f.get('general', 0))} general duties of compliance apply; "
+               "they do not apply, and requirements that could not be decided from the project facts (compared with the "
+               f"ESIA all the same, and kept apart in the report). Besides these, {num(f.get('general', 0))} general duties of compliance apply; "
                "a report lists its own as one block."]
     elif step == "gap" and sum(f.values()):
         parts = [f"{num(f.get(k, 0))} {k}" for k in ("covered", "partial", "missing")]
-        tip = ["The outcome for the requirements that were compared with the ESIA."]
+        tip = ["The outcome for the requirements that apply and were compared with the ESIA. Those of the undetermined "
+               "are not in these figures."]
     if not laws and of > 1 and parts:
         tip.append(f"The figures are sums over the {of} ticked ESIA reports; the Results tab shows each report by itself.")
     if done < of:
@@ -1815,7 +1816,8 @@ def guide_glance(g: dict) -> str:
             f"same filters ({g['authority']} asked of authorities only, {g['outside']} outside what an ESIA answers, "
             f"{g['na']} not applicable to this project, {g['general']} general or conditional, {g['unclear']} "
             f"undetermined), {compared} {'was' if compared == 1 else 'were'} compared with the report: "
-            f"{c['covered']} covered, {c['partial']} partial, {c['missing']} missing (section 3.4). "
+            f"{c['covered']} covered, {c['partial']} partial, {c['missing']} missing (section 3.4)"
+            f"{'; those of the undetermined are not among them (section 6)' if sum(g['uncertain'].values()) else ''}. "
             f"A guideline or a standard recommends, or binds only those who have taken it on: a provision that is "
             f"missing is a recommendation the report does not follow, not a breach of the law. Whether it matters for "
             f"this project is for the reviewer to decide.")
@@ -1839,7 +1841,7 @@ def guide_method(g: dict) -> str:
             f"{g['authority']} {'is' if g['authority'] == 1 else 'are'} asked of authorities only and {g['outside']} "
             f"lie outside what an ESIA answers; these were left out. Of the rest, {g['na']} "
             f"{'was' if g['na'] == 1 else 'were'} set aside as not applicable, {g['unclear']} "
-            f"{'is' if g['unclear'] == 1 else 'are'} undetermined, {g['general']} "
+            f"{'is' if g['unclear'] == 1 else 'are'} undetermined{uncertain_note(g['uncertain'])}, {g['general']} "
             f"{'is a general or conditional duty' if g['general'] == 1 else 'are general or conditional duties'}, and "
             f"{c['covered'] + c['partial'] + c['missing']} were compared (section 3.4). They were sorted and compared "
             f"in the same way as the requirements of the laws.")
@@ -1854,3 +1856,153 @@ def own_instructions_note(keys: list[str]) -> str:
     return (f"For this analysis {'one instruction' if one else f'{len(keys)} instructions'} to the model "
             f"{'was' if one else 'were'} not GRETA's standard wording but the reviewer's own: {names}. "
             f"The findings depend on how the model is instructed.")
+
+
+# ------------------------------------------------- what is undetermined, compared all the same
+UNCERTAIN_MARK = "uncertain whether it applies"
+UNCERTAIN_FILTER = "Uncertain whether it applies"
+UNCERTAIN_HEADING = "6. Applicability undetermined — for the reviewer to decide"
+UNCERTAIN_INTRO = ("The project description did not allow a decision on whether these requirements apply. Each was "
+                   "compared with the report all the same, apart from the others, so that the answer is at hand once "
+                   "the reviewer has decided. None of these findings is counted in section 2. One that is missing or "
+                   "partial is a gap only if the requirement applies to this project.")
+NOT_COMPARED_HEADING = "Not compared"
+NOT_COMPARED_INTRO = ("The project description did not allow a decision on whether these requirements apply. "
+                      "They were not compared with the report.")
+RIGHT_OF_LINE = ("Left of the line: requirements compared with the report and counted. Right of it: requirements that "
+                 "are not counted (sections 4 to 6); those undetermined are compared apart, in section 6.")
+RIGHT_OF_LINE_PLAIN = ("Left of the line: requirements compared with the report. Right of it: requirements that "
+                       "were not compared (sections 4 to 6).")
+
+
+def uncertain_tally(c: dict) -> str:
+    return f"{c['covered']} covered, {c['partial']} partial, {c['missing']} missing"
+
+
+def undetermined_further(unclear: int, c: dict) -> str:
+    """The result at a glance: the requirements it could not be decided about, and what came of
+    comparing them all the same. `c`: the findings on them, none for an analysis made before."""
+    text = f"For a further {unclear} it could not be decided whether they apply (section 6)."
+    compared = sum(c.values())
+    if not compared:
+        return text
+    which = "all of them" if compared == unclear else f"{compared} of them"
+    return (f"{text} {which[0].upper()}{which[1:]} {'was' if compared == 1 else 'were'} compared with the report "
+            f"apart from the rest, and {'is' if compared == 1 else 'are'} in none of the figures above: "
+            f"{uncertain_tally(c)}.")
+
+
+def uncertain_note(c: dict) -> str:
+    """' (compared apart: …)', or '' when nothing undetermined was compared."""
+    return f" (compared apart: {uncertain_tally(c)})" if sum(c.values()) else ""
+
+
+def why_uncertain(reason: str) -> str:
+    return f"Uncertain whether it applies: {reason}" if reason else "Uncertain whether it applies."
+
+
+def uncertain_compared(n: int) -> str:
+    """A line of a run."""
+    return (f"{n} of them {'is' if n == 1 else 'are'} undetermined: compared apart, and counted in none of the "
+            f"figures")
+
+
+# ------------------------------------------------------------------ the conversation
+PAGE_CONVERSATION = ("Talk with the assessments",
+                     "Ask about what the ESIA reports say, what the laws ask and what GRETA found. Tick the reports to "
+                     "talk about; follow-up questions are understood.",
+                     "A quotation is a link to its page. See Help for what a conversation can be trusted with.")
+CHAT_ASK = "Ask"
+CHAT_NEW = "New conversation"
+CHAT_COPY = "Copy conversation"
+CHAT_PLACEHOLDER = "Your question — for example: How much water is released below the dam, and is that enough?"
+CHAT_REPORTS = "Talk about"
+CHAT_NOT_ANALYSED = "not analysed: no findings"
+CHAT_EMPTY = ("Tick one or more ESIA reports and ask a question. An answer is made from the passages and the "
+              "requirements GRETA finds for it, not from the whole documents.")
+CHAT_NO_DOCUMENTS = "There is no ESIA report with text to talk about. Add one on the Documents tab."
+CHAT_NO_REPORT = "Tick at least one ESIA report."
+CHAT_BUSY = "An analysis is running. The conversation can go on when it has ended."
+CHAT_PREPARING = "Reading the reports…"
+CHAT_LOOKING = "Looking for the right places…"
+CHAT_ANSWERING = "Reading and answering…"
+CHAT_NOTHING = "I did not find an answer in what was looked at."
+CHAT_TOO_MANY = "Choose at most {n} reports for one conversation."
+CHAT_LAW = "the law"
+CHAT_OPEN_PDF = "Open the PDF elsewhere"
+CHAT_CLOSE = "Close"
+CHAT_YOU = "You"
+CHAT_GRETA = "GRETA"
+
+
+def chat_learning(title: str, n: int, of: int) -> str:
+    return f"Preparing the search of “{title}” ({n} of {of}); a long report takes a moment the first time…"
+
+
+def chat_words_only(why: str = "") -> str:
+    return ("Searched by words only, which misses more. With Ollama, fetch a small model that searches by meaning: "
+            "ollama pull nomic-embed-text." + (f" ({why})" if why else ""))
+
+
+def chat_not_found(matters: list[str]) -> str:
+    return f"Not found in what was looked at: {'; '.join(matters)}."
+
+
+def chat_looked(looked: list[dict]) -> str:
+    return "Looked at: " + "; ".join(f"{x['report']}, pages {page_list(x['pages'])}" for x in looked) \
+        + ". What stands elsewhere was not seen."
+
+
+def chat_dropped(n: int) -> str:
+    return (f"{n} quotation could not be found word for word and is not shown." if n == 1 else
+            f"{n} quotations could not be found word for word and are not shown.")
+
+
+def chat_unanalysed(titles: list[str]) -> str:
+    return f"No findings to list for {', '.join(titles)}: not analysed yet."
+
+
+def chat_list_head(report: str, kind: str, n: int) -> str:
+    what = {"missing": "missing", "partial": "partial", "covered": "covered",
+            "undetermined": "undetermined (whether they apply)"}[kind]
+    return f"{report} — {what}: {n}"
+
+
+def chat_list_more(n: int) -> str:
+    return f"and {n} more: see the Results tab"
+
+
+def chat_seconds(seconds: float) -> str:
+    return f"{seconds:.0f} s"
+
+
+def log_question(n: int) -> str:
+    return f"A question asked about {n} ESIA report{'' if n == 1 else 's'}"
+EMBED_LABEL = "Model – search in Conversation"
+EMBED_PLACEHOLDER = "automatic (with Ollama: nomic-embed-text, when installed)"
+
+
+def chat_listed(listing: list[dict]) -> str:
+    """The words over a list of findings."""
+    by: dict[str, list[str]] = {}
+    for g in listing:
+        by.setdefault(g["report"], []).append(f"{g['n']} {g['kind']}")
+    text = "; ".join(f"{report}: {', '.join(parts)}" for report, parts in by.items())
+    unsure = any(g["kind"] == "undetermined" for g in listing)
+    return (f"What GRETA's analysis holds — {text}. The findings are made by a program and are to be checked."
+            + (" “Undetermined” means it could not be decided whether the requirement applies; in brackets, what the "
+               "comparison found all the same." if unsure else ""))
+CHAT_OPEN_PDF_TIP = "Opens the file in your PDF program. Most of them open at the first page: the page is shown here."
+PAGE_AS_TEXT = "As the text GRETA read"
+PAGE_NOT_MARKED = ("The words could not be marked on the picture of this page (a scanned page, or a layout that "
+                   "breaks them up). Tick “As the text GRETA read” to find them.")
+PAGE_NOT_DRAWN = "The page of the PDF could not be drawn; this is the text GRETA read from it."
+
+
+def page_title(title: str, page: int) -> str:
+    return f"{title} — page {page}"
+
+
+def page_of(page: int, total: int) -> str:
+    return f"Page {page} of {total}"
+

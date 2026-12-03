@@ -970,6 +970,40 @@ def _elided(quote: str, pages: list[tuple[int, str]], min_chars: int = ELIDED_MI
     return [no for off, no in starts if off <= best[1]][-1]
 
 
+def _plain(word: str) -> str:
+    return re.sub(r"\W", "", word.lower())
+
+
+def page_picture(path: Path, page: int, quote: str = "", zoom: float = 2.0) -> tuple[bytes, int, float | None]:
+    """Page `page` (from 1) of a PDF as a picture, the words of `quote` marked on it →
+    (PNG, pages in the file, how far down the page the first mark is, 0 to 1, or None when nothing
+    was marked). A page that is only a picture has no words to mark. Nothing is saved to the file. Raises when the page cannot be drawn."""
+    with _PDF_LOCK, fitz.open(path) as doc:
+        total = len(doc)
+        pg = doc[page - 1]
+        words = [w for w in pg.get_text("words") if _plain(w[4])]
+        asked = [p for p in map(_plain, quote.split()) if p]
+        marked = []
+        if asked and words:
+            found = difflib.SequenceMatcher(None, [_plain(w[4]) for w in words], asked, autojunk=False)
+            least = min(5, len(asked))              # a shorter run of the same words is chance
+            marked = [words[i] for block in found.get_matching_blocks() if block.size >= least
+                      for i in range(block.a, block.a + block.size)]
+        lines: dict[tuple, fitz.Rect] = {}          # one stroke of the pen per line
+        for w in marked:
+            lines[w[5], w[6]] = lines.get((w[5], w[6]), fitz.Rect(w[:4])) | fitz.Rect(w[:4])
+        for rect in lines.values():
+            pg.add_highlight_annot(rect)
+        down = min(r.y0 for r in lines.values()) / (pg.rect.height or 1) if lines else None
+        return pg.get_pixmap(matrix=fitz.Matrix(zoom, zoom)).tobytes("png"), total, down
+
+
+def same_words(quote: str, text: str) -> bool:
+    """Does `quote` stand in `text`, whitespace and punctuation apart?"""
+    q = _norm(quote)
+    return len(q) >= 12 and q in _norm(text)
+
+
 def locate_quote(quote: str, chunk: Chunk) -> int | None:
     """Return the page where `quote` occurs verbatim (whitespace/punct-insensitive).
 

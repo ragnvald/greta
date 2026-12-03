@@ -21,7 +21,8 @@ the laws, the “Riverbend Solar Farm”, the companies and the findings are inv
 <a href="#reading">8. How to read the findings</a><br>
 <a href="#limits">9. Limits you should know about</a><br>
 <a href="#problems">10. If something goes wrong</a><br>
-<a href="#about">11. Licences and source code</a></p>
+<a href="#about">11. Licences and source code</a><br>
+<a href="#conversation">12. Conversation — ask the assessments (a trial)</a></p>
 
 <a name="what"></a>
 <h2>1. What GRETA does</h2>
@@ -495,7 +496,7 @@ tab.</p>
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>Control</th><th>What it does</th></tr>
 <tr><td>ESIA (list)</td><td>Chooses which analysed report to look at.</td></tr>
-<tr><td>All statuses (list)</td><td>Shows only missing, only partial or only covered requirements.</td></tr>
+<tr><td>All statuses (list)</td><td>Shows only missing, only partial or only covered requirements, or only those <b>uncertain whether they apply</b> (see <a href="#report">section 7</a>), which otherwise come last.</td></tr>
 <tr><td><b>Export PDF</b></td><td>Writes the full report as a PDF and opens it.</td></tr>
 <tr><td><b>Export Word</b></td><td>Writes the same report as a Word file, so that findings can be copied into your own letter or review.</td></tr>
 <tr><td><b>Open reports folder</b></td><td>Opens the folder where the reports are saved.</td></tr>
@@ -636,7 +637,10 @@ substances, approvals held and consultations. Check these first — if one is wr
 kept, wrongly. Then whole laws, and single requirements, that the project does not trigger, each with the reason.
 A wrong exclusion is itself a gap.</td></tr>
 <tr><td>6. Applicability undetermined</td><td>Requirements where the project description did not allow a decision.
-They were not compared; the reviewer decides.</td></tr>
+Each is compared with the report all the same, apart from the others, and shown here with its status, the evidence and
+the reason it is undetermined. These findings are <b>in none of the figures</b>: one that is missing or partial is a gap
+only if you find that the requirement applies. On the Results tab they come last, marked “uncertain whether it
+applies”, and can be shown by themselves.</td></tr>
 <tr><td>7. Method and limitations</td><td>How the numbers were arrived at, the laws used, the AI models used, and a disclaimer.
 How many findings rest on your own choice of method or search words, and <b>how far each way of checking has been
 tried</b>. The front page says which language the documents were read as.
@@ -811,4 +815,37 @@ them for any purpose, as long as you give credit (“GRETA, by Ragnvald Larsen, 
 </table>
 <p>GRETA comes with no warranty, to the extent the law permits. It supports a review; it does not replace the
 reviewer's judgement and is not legal advice.</p>
+
+<a name="conversation"></a>
+<h2>12. Conversation — ask the assessments (a trial)</h2>
+<p class="note"><b>This is a trial.</b> The Conversation tab is there to be tried out. It is a quick way to find your way
+in a long report, not a way to review it. <b>Read the page before you rely on an answer.</b></p>
+<p class="pic"><a href="img/gui_conversation.png"><img src="img/thumb/gui_conversation.png" width="520"></a><br><span class="hint">Click the picture to enlarge it</span></p>
+<p>Tick one or more ESIA reports (at most six), type a question and press <b>Ask</b>. A follow-up question (“And
+during construction?”) is understood. Ticking other reports, or <b>New conversation</b>, starts over.</p>
+<table class="grid" cellspacing="0" cellpadding="6">
+<tr><th>What you see</th><th>Where it comes from</th></tr>
+<tr><td>The answer</td><td>Written by the model from a small part of the documents: the passages of the report and the
+requirements of the laws that the search brings for this question, with what GRETA's analysis holds on each
+requirement (covered, partial, missing, undetermined, set aside or not compared).</td></tr>
+<tr><td>Quotations</td><td>Shown only when they stand word for word in what the model was given. Click the link to
+see that page of the PDF, with the quotation marked; step to the pages around it, or tick <b>As the text GRETA
+read</b>. A quotation shows that the words are there, not that the answer reads them
+rightly.</td></tr>
+<tr><td>“Not found in what was looked at”</td><td>What was looked for and not found. <b>It does not mean the report
+lacks it</b>: the line under the answer says which pages were looked at.</td></tr>
+<tr><td>Lists</td><td>Asked to list or sum up findings or problems, GRETA shows the list from its analysis, missing
+first, in its own words and with its own counts. A report that has not been analysed has none.</td></tr>
+</table>
+<p><b>The search</b> goes by words and, where there is a model made for it, by meaning. With Ollama, fetch a small one
+once: <code>ollama pull nomic-embed-text</code>; it is then used by itself. With another service, name the model under
+<b>Settings</b>, “Model – search in Conversation”. Without one the search is by words only, and misses more. A long
+report takes a moment the first time it is searched. As in an analysis, what the model is given goes to the model you
+have chosen: on your own computer it stays there.</p>
+<p><b>What it can be trusted with, as far as it has been tried</b> (by its maker alone): asked 27 single questions about
+three long assessments, with a model on the maker's own computer, it answered 24 rightly; the others it mostly said it
+had not found. Earlier forms of it also gave answers that the documents contradict: a figure taken from the wrong
+table, a rule overlooked because the search did not bring it. It can miscount, and it can repeat a wrong finding of the
+analysis. It changes no finding and no report, and the conversation is not kept when GRETA is closed. Its instructions
+to the model are not among those you can word anew.</p>
 </body></html>
