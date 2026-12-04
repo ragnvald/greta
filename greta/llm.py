@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from . import wording
 from .config import CACHE_DIR, PROMPT_VERSION, STATS_PATH, load_settings, model_for, write_text_atomic
 
 
@@ -195,11 +196,34 @@ def _post(client: httpx.Client, url: str, headers: dict, body: dict) -> dict:
     raise LLMError("The model server could not be reached.")     # not reached; keeps the type checker honest
 
 
+# Newer Claude models refuse `temperature`, and several of them think before they answer; the thinking
+# counts against the length allowed for the answer. Which models these are is learnt from the refusal,
+# not from a list of names, which the next model would make out of date.
+THINKING_ROOM = 12000
+_NO_TEMPERATURE: set[tuple[str, str]] = set()      # (address, model) that has refused it, while GRETA runs
+
+
+def _post_anthropic(client: httpx.Client, base: str, headers: dict, body: dict) -> dict:
+    """POST to Anthropic's interface. Temperature 0 keeps the answers as steady as the model allows;
+    a model that will not take it is asked without it, and given room to think."""
+    key, url = (base, body["model"]), f"{base}/v1/messages"
+    if key not in _NO_TEMPERATURE:
+        try:
+            return _post(client, url, headers, body)
+        except LLMError as e:
+            if e.kind or "temperature" not in e.raw.lower():
+                raise
+        _NO_TEMPERATURE.add(key)
+    body.pop("temperature")
+    body["max_tokens"] += THINKING_ROOM
+    return _post(client, url, headers, body)
+
+
 def _complete(settings: dict, role: str, system: str, user: str, max_tokens: int,
               image: bytes | None = None, as_json: bool = True, info: dict | None = None) -> str:
     """One question, one answer. `image` (a PNG) goes with the question to a model that can
     read pictures; `as_json=False` asks for plain text. `info["cut"]` is set when the model
-    was stopped at `max_tokens` instead of finishing."""
+    was stopped at `max_tokens`, or declined, instead of finishing."""
     info = info if info is not None else {}
     llm = settings["llm"]
     model = model_for(settings, role)
@@ -229,8 +253,8 @@ def _complete(settings: dict, role: str, system: str, user: str, max_tokens: int
                         {"type": "text", "text": user}] if image else user)
             body = {"model": model, "max_tokens": max_tokens, "temperature": 0,
                     "system": system, "messages": [{"role": "user", "content": content}]}
-            data = _post(client, f"{base}/v1/messages", h, body)
-            info["cut"] = data.get("stop_reason") == "max_tokens"
+            data = _post_anthropic(client, base, h, body)
+            info["cut"] = data.get("stop_reason") in ("max_tokens", "refusal")
             blocks = data.get("content")
             return "".join(str(b.get("text") or "") for b in blocks if isinstance(b, dict)) if isinstance(blocks, list) else ""
         content = ([{"type": "text", "text": user},
@@ -320,7 +344,7 @@ def call_json(role: str, system: str, user: str, *, settings: dict | None = None
     for attempt in range(2):
         t0 = time.time()
         try:
-            # Temperature is 0, so an identical retry would fail identically —
+            # At temperature 0 an identical retry would fail identically —
             # the second attempt gets twice the output room instead.
             raw = _complete(settings, role, system, user, max_tokens * (attempt + 1))
         except httpx.HTTPError as e:
@@ -364,7 +388,7 @@ def plain(text: str) -> str:
 def read_picture(png: bytes, *, settings: dict | None = None, max_tokens: int = 4000, info: dict | None = None) -> str:
     """What the model reads on a picture of a page ('' = it sees no text there). Not
     stored here: the caller keeps the readings with the document. `info["cut"]` tells
-    that the model did not stop by itself — it ran on, which is not a reading;
+    that the model did not stop by itself — it ran on or declined, which is not a reading;
     `info["raw"]` is the answer as the model gave it. Raises LLMError."""
     settings = settings or load_settings()
     info = info if info is not None else {}
@@ -479,10 +503,14 @@ def list_models(llm: dict) -> list[str]:
         raise LLMError(f"{type(e).__name__}: {e}") from e
 
 
+TEST_ROOM = 1000                     # the answer asked for is a few words; some models think first
+
+
 def test_connection(settings: dict) -> list[float]:
     """Ask each of the two models for a tiny answer: the one that reads the documents, then
     the one that judges and summarises (once, when they are the same model). → the seconds each
-    took, in that order. Raises with the name of the model that did not answer."""
+    took, in that order. Raises with the name of the model that did not answer, or whose answer
+    cannot be used."""
     took, asked = [], set()
     for role in ("extract", "reason"):
         model = model_for(settings, role)
@@ -490,8 +518,11 @@ def test_connection(settings: dict) -> list[float]:
             continue
         asked.add(model)
         t0 = time.time()
+        info: dict = {}
         try:
-            _complete(settings, role, "Reply with the JSON object {\"ok\": true}.", "ping", 50)
+            answer = _complete(settings, role, "Reply with the JSON object {\"ok\": true}.", "ping", TEST_ROOM, info=info)
+            if parse_json(answer) is None:
+                raise LLMError(wording.connection_unusable(answer, bool(info.get("cut"))))
         except LLMError as e:
             if e.kind:                         # the sentence names the model already
                 raise

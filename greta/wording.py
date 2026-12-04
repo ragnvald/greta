@@ -1500,7 +1500,7 @@ SETTINGS_SAVE = "Save settings"
 
 
 TEST_CONNECTION = "Test connection"
-TEST_CONNECTION_TIP = "Asks the two models for a short answer, and says whether they gave one."
+TEST_CONNECTION_TIP = "Asks the two models for a short answer, and says whether they gave one that can be used."
 TEST_CONNECTION_NO_MODEL = ("Choose a model for reading and a model for judging first. “Fetch model list” shows the "
                             "models the service has.")
 
@@ -1511,6 +1511,17 @@ def connection_ok(seconds: list[float]) -> str:
         return f"OK. The model answered in {seconds[0]:.1f} s."
     return (f"OK. Both models answered: the one that reads in {seconds[0]:.1f} s, the one that judges in "
             f"{seconds[1]:.1f} s.")
+
+
+def connection_unusable(answer: str, cut: bool) -> str:
+    """What is said when a model answered the test, but with nothing that can be used."""
+    if cut:
+        what = "The model’s answer was cut off, or the model declined to give it."
+    elif not answer.strip():
+        what = "The model answered with nothing."
+    else:
+        what = "The model did not answer in the form GRETA asked for."
+    return f"{what} Choose another model on the Settings tab."
 
 
 def settings_saved(clock: str) -> str:

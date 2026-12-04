@@ -1415,6 +1415,60 @@ def test_the_connection_test_asks_both_models_and_says_ok_in_plain_words(monkeyp
     else:
         raise AssertionError("a model that does not answer must be reported")
 
+    for answer, cut, says in (("", False, "answered with nothing"), ("", True, "was cut off"),
+                              ("Hello there", False, "in the form GRETA asked for")):
+        monkeypatch.setattr(llm, "_complete", lambda *a, info, _a=answer, _c=cut, **k: info.update(cut=_c) or _a)
+        try:
+            llm.test_connection(same)
+        except llm.LLMError as e:
+            assert str(e).startswith("a: The model") and says in str(e)
+        else:
+            raise AssertionError("an answer that cannot be used is no OK")
+
+
+def test_a_model_that_takes_no_temperature_is_asked_without_it_and_given_room(monkeypatch):
+    import httpx
+    from greta import llm
+    refusal = ('{"type":"error","error":{"type":"invalid_request_error",'
+               '"message":"`temperature` is deprecated for this model."},"request_id":"req_x"}')
+    sent, stop = [], ["end_turn"]
+
+    def answer(request):
+        body = json.loads(request.content)
+        sent.append(body)
+        if body["model"] == "newer" and "temperature" in body:
+            return httpx.Response(400, text=refusal)
+        if body["model"] == "other":
+            return httpx.Response(400, text='{"type":"error","error":{"message":"max_tokens: too large"}}')
+        return httpx.Response(200, json={"stop_reason": stop[0], "content": [
+            {"type": "thinking", "thinking": "hm"}, {"type": "text", "text": '{"ok": true}'}]})
+    real = httpx.Client
+    monkeypatch.setattr(llm.httpx, "Client", lambda **k: real(transport=httpx.MockTransport(answer), **k))
+    monkeypatch.setattr(llm, "_NO_TEMPERATURE", set())
+    monkeypatch.setattr(llm, "_record", lambda *a, **k: None)
+    s = lambda model: {"llm": {"provider": "anthropic", "base_url": "http://x", "api_key": "k", "timeout_s": 5,
+                               "models": {"extract": model, "reason": model, "ocr": ""}}}
+    ask = lambda model: llm.ask_json("reason", "sys", "user", settings=s(model), max_tokens=900)
+    seen = lambda: [(b.get("temperature"), b["max_tokens"]) for b in sent]
+
+    assert ask("newer") == {"ok": True}                                          # the thinking is not part of the answer
+    assert seen() == [(0, 900), (None, 900 + llm.THINKING_ROOM)]
+    sent.clear()
+    assert ask("newer") == {"ok": True} and seen() == [(None, 900 + llm.THINKING_ROOM)]     # refused once is enough
+    sent.clear()
+    assert ask("older") == {"ok": True} and seen() == [(0, 900)]                 # as before, where it is taken
+    sent.clear()
+    try:
+        ask("other")
+    except llm.LLMError as e:
+        assert "too large" in str(e)
+    else:
+        raise AssertionError("another fault is reported as it was")
+    assert len(sent) == 1
+    stop[0], info = "refusal", {}
+    llm.read_picture(b"PNG", settings=s("older"), info=info)
+    assert info["cut"]                                                           # a model that declines has not read the page
+
 
 def test_a_model_the_server_cannot_run_is_said_in_plain_words_and_not_asked_again(monkeypatch):
     import httpx
