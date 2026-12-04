@@ -20,9 +20,10 @@ words to search for; the user can change it for any requirement.
    stands, marked for the reviewer to check the quote. The status is never lowered by this: in
    trials the second question turned down good quotes as often as weak ones.
 
-A requirement the screening judged not to apply is searched for like the others, and set aside
-only when nothing is found: the screening goes by a description of the project, which is silent
-on much that the report holds. (A whole law set aside stays aside.)
+A requirement the screening judged not to apply is searched for like the others, and listed all
+the same only when found whole, with a quote that was not doubted; otherwise it stays set aside
+(a part find is noted beside the reason): the screening goes by a description of the project,
+which is silent on much that the report holds. (A whole law set aside stays aside.)
 """
 from __future__ import annotations
 
@@ -223,7 +224,7 @@ ANNEX_NOTE = ("NOTE: page(s) {pages} are scanned annexes, often written by someo
 
 def parse_find(data, hits: list[Chunk], law=None) -> dict | None:
     """The model's judgement, with the quote looked for in the passages: `page` and `where` are
-    set when it stands there word for word and is not a law repeated (`law`: a `lawtext.LawWords`;
+    set when `locate_quote` finds it there and it is not a law repeated (`law`: a `lawtext.LawWords`;
     such a quote shows nothing, and `law` is set in the judgement). None when the answer cannot be used."""
     if not isinstance(data, dict):
         return None

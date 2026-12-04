@@ -1,7 +1,7 @@
 """The instructions GRETA gives the language model, and the user's own wording of them.
 
 Each step of the analysis asks the model with an instruction: what to look for and how to judge.
-The standard wording stands in the code (`extract.py`, `gap.py`), which registers it here with
+The standard wording stands in the code (`extract.py`, `gap.py`, `search.py`), which registers it here with
 `define`. In the window Settings opens the user may change a wording; the changed one is kept in
 `data/instructions.json` and is the one in force from then on (`current`).
 

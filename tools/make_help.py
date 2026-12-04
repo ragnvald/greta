@@ -241,7 +241,7 @@ def snap(widget, name):
     full.scaledToWidth(THUMB_GUI, Qt.SmoothTransformation).save(str(IMG / "thumb" / f"{name}.png"))
 
 
-def shots(con, eia):
+def shots(con):
     from PySide6.QtWidgets import QApplication, QTabWidget
     app = QApplication.instance() or QApplication([])
     theme.apply(app)
@@ -417,7 +417,7 @@ def report_pages(con, eia):
 if __name__ == "__main__":
     (IMG / "thumb").mkdir(parents=True, exist_ok=True)
     con, eia = build_demo()
-    shots(con, eia)
+    shots(con)
     report_pages(con, eia)
     con.close()
     shutil.rmtree(HOME, ignore_errors=True)

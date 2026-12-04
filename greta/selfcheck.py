@@ -4,7 +4,7 @@
 
 A built app can start and still lack a file that is first asked for an hour into an analysis:
 the template of a Word document, the certificates of an https connection, the pictures of the
-guide. `tools/build_mac.py` runs this inside the app it has built. Every check uses the part of
+guide. `tools/build_mac.py` and `tools/build_windows.py` run this inside the app they have built. Every check uses the part of
 GRETA it names and writes what it makes to <folder>; in a working folder that holds results the
 real report of the first ESIA is written too. GRETA is started as on a normal start, so
 GRETA_HOME should point at a folder made for the purpose.
@@ -102,7 +102,7 @@ def run(out: Path) -> int:
         theme.apply(app)
         gui.SettingsTab.AUTO_LIST = False        # the check asks no service
         w = gui.MainWindow()
-        w.setAttribute(Qt.WA_DontShowOnScreen)                   # drawn by the Mac as on a screen, not shown
+        w.setAttribute(Qt.WA_DontShowOnScreen)                   # drawn as on a screen, not shown
         w.show()
         tabs = w.findChild(QTabWidget)
         for i in range(tabs.count()):                            # every tab is built and drawn once
@@ -180,8 +180,8 @@ def run(out: Path) -> int:
 
 
 def main(argv: list[str]) -> None:
-    """Leaves without the normal exit: the window has threads at work that a normal exit would
-    destroy while they run."""
+    """Leaves by SystemExit on Windows; elsewhere without the normal exit: the window has threads
+    at work that a normal exit would destroy while they run."""
     out = Path(argv[0]).expanduser() if argv else Path.cwd() / "greta-selfcheck"
     log = None
     if sys.stdout is None or sys.stderr is None:

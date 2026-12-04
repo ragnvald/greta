@@ -1,8 +1,9 @@
-"""English. Every value here is what stood in the code before there was a language library
-(`extract.py`, `gap.py`, `pdf_text.py`), word for word: what was read and found in English
-before stays valid. Change a value only knowing that the steps it concerns are then done again
-for every document: the marks of finished work are made from these values (for `req_gate` see
-`pipeline.law_read_with`)."""
+"""English. The values are those that stood in the code before there was a language library
+(`extract.py`, `gap.py`, `pdf_text.py`), word for word (`advice` came later): what was read and
+found in English before stays valid. Only `req_gate` (see `pipeline.law_read_with`), `commit_gate`
+and `profile` are in the marks of finished work: changing one makes its step due again. Changing
+another value does not: raise the version concerned (`pipeline.CHUNKING` for `headings`,
+`gap.RETRIEVER_VERSION` for the word lists, `search.SEARCH_VERSION` for what ranks passages)."""
 from . import Language
 
 STOP = frozenset("""the a an and or of to in on for with by is are be was were shall will must may

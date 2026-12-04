@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and self-check the unsigned Windows desktop app.
+"""Build and self-check the Windows desktop app (unsigned unless --sign is given).
 
     .venv_build_win\\Scripts\\python.exe tools\\build_windows.py
 
@@ -167,7 +167,7 @@ def source_archive(to: Path, version: str) -> Path:
 
 
 def icon(work: Path) -> Path:
-    """GRETA.ico: GRETA's own icon, drawn in code (tools/icon_art.py) as the Mac app has it, with its
+    """GRETA.ico: GRETA's own icon, drawn in code (greta/icon_art.py, taken through tools/icon_art.py) as the Mac app has it, with its
     simpler drawing for the smallest sizes; or the picture in tools/icon.png when there is one, at
     every size. The file holds every size Windows asks for, each as a PNG."""
     import struct

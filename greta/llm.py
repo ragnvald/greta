@@ -279,7 +279,7 @@ def _complete(settings: dict, role: str, system: str, user: str, max_tokens: int
 
 # ------------------------------------------------------------------ stats
 def _record(settings: dict, role: str, chars: int, secs: float, kind: str = "") -> None:
-    """`kind` keeps a measure of its own, e.g. "picture": seconds per page read, not per character."""
+    """`kind` keeps a measure of its own, e.g. "picture": seconds per picture read (two to a page), not per character."""
     with _stats_lock:
         try:
             st = json.loads(STATS_PATH.read_text(encoding="utf-8"))
@@ -314,7 +314,8 @@ def seconds_per_1k_chars(settings: dict, role: str) -> tuple[float, bool]:
 
 
 def seconds_per_picture(settings: dict) -> tuple[float, bool]:
-    """(seconds one scanned page takes the model, measured). A page is read twice."""
+    """(seconds one reading of a scanned page takes the model, measured). A page is read twice:
+    the caller counts both."""
     try:
         e = json.loads(STATS_PATH.read_text(encoding="utf-8")).get(f"{settings['llm']['provider']}|{model_for(settings, 'ocr')}|picture")
         if e and e["calls"] >= 3 and e["secs"] > 0:
@@ -344,8 +345,9 @@ def call_json(role: str, system: str, user: str, *, settings: dict | None = None
     for attempt in range(2):
         t0 = time.time()
         try:
-            # At temperature 0 an identical retry would fail identically —
-            # the second attempt gets twice the output room instead.
+            # At temperature 0 an identical retry would likely fail identically — the second
+            # attempt gets twice the room for the answer instead (a model asked without
+            # temperature gets THINKING_ROOM on top, both times: `_post_anthropic`).
             raw = _complete(settings, role, system, user, max_tokens * (attempt + 1))
         except httpx.HTTPError as e:
             raise LLMError(f"Connection problem: {e}") from e

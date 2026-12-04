@@ -60,7 +60,7 @@ INK_MAX = 0.06                # more is a drawing, a map or a photo. Set on a ha
 # must carry of data, one for every language in the library (tools/build_*.py).
 OCR_LANGS = tuple(x.tesseract for x in lang.ALL.values())
 # A model does not say how sure it is, so it reads every page twice, from two different
-# pictures of it, and the page is used when the two readings say the same (`agreement`).
+# pictures of it, and the page is used when the two readings say the same (`both`).
 # The second picture is the same page made smaller on a white sheet: everything lies
 # elsewhere and is smaller, so a word the model guesses comes out differently. (A smaller
 # picture alone is not enough: a model that scales every picture to one size sees the same
@@ -340,7 +340,8 @@ def _carried() -> Path | None:
 
 def carried() -> bool:
     """Does this copy of GRETA carry the OCR program itself? The built apps do (tools/build_mac.py
-    and tools/build_windows.py put it in ocr/, with the English language data beside it)."""
+    and tools/build_windows.py put it in ocr/, with the data of every language in `OCR_LANGS`
+    beside it)."""
     return _carried() is not None
 
 
@@ -455,16 +456,6 @@ def _tidy(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
 
 
-def agreement(a: str, b: str) -> float:
-    """How far two readings of the same page say the same thing, 0-1: the share of the
-    words, in order, that both have. Two honest readings of a clear page agree almost
-    entirely; where a model guesses, it guesses differently from a different picture."""
-    wa, wb = _WORD.findall((a or "").lower()), _WORD.findall((b or "").lower())
-    if not wa or not wb:
-        return 0.0
-    return difflib.SequenceMatcher(None, wa, wb, autojunk=False).ratio()
-
-
 def test_picture() -> tuple[bytes, str]:
     """A picture of two typed lines holding a number nobody can guess. A model that
     returns the number has seen the picture; one that cannot read pictures has not."""
@@ -495,10 +486,12 @@ def model_sees(settings: dict) -> tuple[bool, str]:
 
 
 def both(first: str, again: str) -> tuple[str, float]:
-    """What two readings of a page agree on, and how far they agree (0-1). The text is the
-    first reading with every stretch that the second has differently replaced by [?]: a
-    word that came out two ways is a word the model guessed, and a guess must not be
-    quoted as the document."""
+    """What two readings of a page agree on, and how far they agree (0-1): the share of the
+    words, in order, that both have. Two honest readings of a clear page agree almost
+    entirely; where a model guesses, it guesses differently from a different picture.
+    The text is the first reading with every stretch that the second has differently
+    replaced by [?]: a word that came out two ways is a word the model guessed, and a
+    guess must not be quoted as the document."""
     toks = list(_WORD.finditer(first or ""))
     wa, wb = [m.group().lower() for m in toks], _WORD.findall((again or "").lower())
     if not wa or not wb:
@@ -1005,7 +998,9 @@ def same_words(quote: str, text: str) -> bool:
 
 
 def locate_quote(quote: str, chunk: Chunk) -> int | None:
-    """Return the page where `quote` occurs verbatim (whitespace/punct-insensitive).
+    """Return the page where `quote` stands in the chunk: word for word (whitespace and punctuation
+    apart), or nearly so: with its middle left out (the first and last 50 characters on one page, or
+    pieces around “…”, `_elided`), or at least 90 % alike (`_fuzzy_on_page`).
 
     None if the quote cannot be verified against the chunk — such items are
     rejected as likely hallucinations.

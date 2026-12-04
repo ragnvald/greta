@@ -15,8 +15,8 @@ the language of the laws and the ESIA reports is gathered here, one module per l
 - which language the model writes in (`writes`): what it finds is written in the language of the
   documents, the quotes stand as they are.
 
-English is `en.py`, and every value in it is what stood in the code before there was a library:
-work done in English stays valid. A new language is a new module beside it, added to `ALL` below.
+English is `en.py`; its values are those that stood in the code before there was a library
+(`advice` came later): work done in English stays valid. A new language is a new module beside it, added to `ALL` below.
 The user chooses under Settings; the choice is one for the whole working folder, and every
 document is read as that language.
 """

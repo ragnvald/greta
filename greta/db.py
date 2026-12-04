@@ -188,10 +188,6 @@ def pending_losses(con) -> dict:
     return {"gone": gone, "replaced": replaced}
 
 
-def pending_removals(con) -> list[str]:
-    return pending_losses(con)["gone"]
-
-
 def import_files(paths: list[str], kind: str) -> list[Path]:
     """Copy user-selected PDFs into the regulations/ or eia/ folder."""
     ensure_dirs()

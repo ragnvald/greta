@@ -1,14 +1,15 @@
 """A conversation with the assessments: questions about what the reports say, what the laws ask and
 what GRETA found.
 
-One question is two calls to the model. The first makes a question that stands alone, picks the
-reports and gives search words. The program then fetches passages of the reports and requirements of
+One question is two calls to the model, or one when it asks for a list of findings. The first
+makes a question that stands alone, picks the reports and gives search words. The program then fetches passages of the reports and requirements of
 the laws, searched both by words and by meaning (`Searched`), with everything GRETA holds on each
 requirement. The second call answers from that material alone, with quotations.
 
 What the program does itself, because the model was not to be relied on for it (2026-12-03): lists
 and counts of findings; saying that nothing was found, with the pages looked at; and showing only
-quotations that stand word for word in what the model was given. Nothing here writes to the
+quotations that are found in what the model was given (in a report by `pdf_text.locate_quote`,
+which allows small differences; in a law word for word). Nothing here writes to the
 database, and no finding or report is changed by a conversation.
 
 The two instructions are fixed: they are not among those the user can word anew."""
@@ -18,7 +19,7 @@ import math
 import re
 import time
 
-from . import config, gap, llm, pdf_text, search, wording
+from . import config, llm, pdf_text, search, wording
 from .config import load_settings
 from .pdf_text import load_pages
 

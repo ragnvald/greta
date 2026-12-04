@@ -8,7 +8,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from . import __version__, extract, instructions, lang, lawtext, pdf_text, wording
-from .config import GUIDANCE, REPORTS_DIR, ROOT, load_settings, logo_file, model_for
+from .config import GUIDANCE, REPORTS_DIR, load_settings, logo_file, model_for
 from .extract import PROFILE_LABELS
 from .gap import LAW_REASON_PREFIX as LAW_PREFIX
 
@@ -133,7 +133,7 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
         incomplete = f"This analysis is not complete. {why} Run the analysis again before relying on this report."
     assessed = len(findings)
     cov = (counts["covered"] + 0.5 * counts["partial"]) / assessed * 100 if assessed else 0.0
-    # How the pages were read: scanned pages read by OCR, pages that could not be read, and
+    # How the pages were read: scanned pages read by OCR or by a model, pages that could not be read, and
     # laws whose text was made by OCR when the paper was scanned.
     by = pdf_text.read_by()
     reading = pdf_text.reading(pdf_text.page_states(doc["relpath"], doc["sha"]), by)
@@ -222,7 +222,7 @@ def _documents(con, esia: dict, reading: dict, law_ids: list[int], idle: set[str
     and what it knows of the pages. `language` is the one the analysis was made in."""
     out = []
 
-    def notes(d, r, kind, n, compared=None):
+    def notes(d, r, kind, n):
         step = "commitments" if kind == "eia" else "requirements"
         read = con.execute("SELECT 1 FROM step_state WHERE doc_id=? AND step=?", (d["id"], step)).fetchone()
         pages = pdf_text.load_pages(d["relpath"], d["sha"]) if not d["scanned"] else []
@@ -585,7 +585,7 @@ DISCLAIMER = ("This report was produced with AI assistance. Requirements and com
 
 # ===================================================================== PDF
 def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
-    from reportlab.graphics.shapes import Drawing, Rect, String
+    from reportlab.graphics.shapes import Drawing, Rect
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_LEFT
     from reportlab.lib.pagesizes import A4
@@ -713,7 +713,6 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
               KeepInFrame(170 * mm, 254 * mm, page3, mode="shrink")]
 
     # ------------------------------------------------- from here on: tables, landscape
-    WIDE = 261 * mm
     head_bg = ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#ECEFF1"))
 
     def table(data, widths):
@@ -829,7 +828,6 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
 # ==================================================================== Word
 def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
     from docx import Document
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.enum.section import WD_ORIENT, WD_SECTION
     from docx.shared import Mm, Pt, RGBColor
 
@@ -845,7 +843,7 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
     for side in ("left_margin", "right_margin"):
         setattr(sec, side, Mm(18))
     doc.styles["Normal"].font.size = Pt(11)
-    for name, size in (("Title", 29), ("Heading 1", 15), ("Heading 2", 14)):    # a point above Word's own
+    for name, size in (("Title", 29), ("Heading 1", 15), ("Heading 2", 14)):    # headings a point above Word's, title three
         doc.styles[name].font.size = Pt(size)
     if org.get("report_footer") or org.get("name"):
         sec.footer.paragraphs[0].text = org.get("report_footer") or org["name"]

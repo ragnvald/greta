@@ -1,9 +1,7 @@
-"""Steps 2 and 5–7: requirements, commitments, project facts, project summary."""
+"""Steps 2, 3 and 5–7: requirements, their scope, commitments, project facts, project summary."""
 from __future__ import annotations
 
-import json
 import re
-from typing import Callable
 
 from . import instructions, lang, llm
 from .config import TOPICS, is_guidance

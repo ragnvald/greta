@@ -1,7 +1,6 @@
 """Steps 8 and 9: applicability filter, candidate retrieval, requirement↔commitment judgement."""
 from __future__ import annotations
 
-import json
 import math
 import re
 from collections import Counter

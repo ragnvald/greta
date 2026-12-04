@@ -4,8 +4,8 @@ Dark green is the working colour (environment, "go"), and it is the only green: 
 can be pressed and what is open. Everything it lies on is a warm, neutral grey, like paper. The
 surfaces were once tinted with the green (a pale mint on every box and line); with a box under
 every tab that became the colour of the whole window. Red/amber/green are kept for finding
-status only, so colour in the tables always means status. The one red thing outside them is the
-Quit button in the header, in a duller red.
+status only, so colour in the tables always means status. Outside them a duller red marks what
+ends things: Quit in the header, and Stop (beside “Run analysis”, and in the header during a run).
 """
 from PySide6.QtGui import QColor, QPalette
 

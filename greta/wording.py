@@ -9,7 +9,7 @@ import re
 
 
 def n_laws(n: int, lead: str = "") -> str:
-    """'1 law' / '5 laws'; with lead='all': 'the law is' is handled by callers."""
+    """'1 law' / '5 laws'; with lead='all' a subject with its verb: 'the 1 ticked law is' / 'all 5 ticked laws are'."""
     if lead == "all":
         return "the 1 ticked law is" if n == 1 else f"all {n} ticked laws are"
     return f"{n} law" if n == 1 else f"{n} laws"
@@ -281,8 +281,8 @@ STOP_TIP = ("Stops the analysis after the model call that is in progress. Everyt
 STOPPING = "Stopping…"
 STOPPING_LINE = "Stopping after the model call in progress… Everything finished so far is kept."
 # A requirement the model would not sort, after it was asked alone: it is compared with the
-# report, to be safe, and the law is ready all the same (a model at temperature 0 answers the
-# same question the same way every time, so asking again in a later run would not mend it).
+# report, to be safe, and the law is ready all the same: a law must become ready in one run,
+# and asking again in a later run is not likely to mend it.
 UNSORTED_REASON = "Not sorted by the model; compared, to be safe."
 
 
@@ -388,7 +388,7 @@ def step_left(calls: int, kept: int = 0, approx: bool = False, unit: str = "mode
 
 
 def first_sentence(laws: int, ready: int, esias: int, todo: int, law_time: str, esia_time: str, total_time: str) -> str:
-    """What each button will cost, in words. Times are already formatted ("15 min")."""
+    """What a run will cost, in words: both parts, and the laws alone. Times are already formatted ("15 min")."""
     to_read = laws - ready
     if laws == 0:
         return "Tick at least one law on the Documents tab."
@@ -519,7 +519,7 @@ def reanalyse_ticked_question(esias: int, laws: int) -> str:
             f"This is rarely needed: an ESIA is analysed again by itself when its file changes.")
 
 
-ANALYSE_AGAIN = "Analyse again…"         # the button for one ESIA report on the Documents tab
+ANALYSE_AGAIN = "Analyse again…"         # for one ESIA report, in the list a right-click on it opens
 
 
 def reanalyse_question(laws: int) -> str:
@@ -1080,7 +1080,7 @@ def reading_tip(r: dict) -> str:
 def ocr_status(engine: str, carried: bool = False, program: str = "", language: str = "", data: str = "") -> str:
     """Settings page: is the text recognition program there, and can it read the language of the
     documents? `carried`: it is part of this app. `program`: its name when it is there but lacks
-    the data (`data`, as in "nor.traineddata") for `language`."""
+    the data (`data`, as in "nor", for the file nor.traineddata) for `language`."""
     if engine:
         return (f"{engine} {'comes with GRETA' if carried else 'is installed'}"
                 f"{' and reads ' + language if language and language != 'English' else ''}. "
@@ -1724,7 +1724,7 @@ PROVIDER_NAME = {"ollama": "Ollama", "openai": "an OpenAI-compatible interface",
 
 
 def model_paragraph(name: str, roles: list[str], provider: str, local: bool, details: dict | None) -> str:
-    """Three or four sentences on one model: what it did, where it ran, what the service says
+    """A few sentences on one model: what it did, where it ran, what the service says
     of it, and how far its answers were checked."""
     did = "; it also ".join(MODEL_ROLE[r] for r in roles if r in MODEL_ROLE)
     out = [f"{name} {did}."]

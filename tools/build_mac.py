@@ -124,7 +124,7 @@ def version() -> str:
 
 
 def icon(work: Path) -> Path:
-    """GRETA.icns: GRETA's own icon, drawn in code (tools/icon_art.py), with its simpler drawing for
+    """GRETA.icns: GRETA's own icon, drawn in code (greta/icon_art.py, taken through tools/icon_art.py), with its simpler drawing for
     the smallest sizes; or the picture in tools/icon.png when there is one, at every size."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QGuiApplication, QImage

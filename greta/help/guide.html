@@ -54,7 +54,8 @@ the laws, the “Riverbend Solar Farm”, the companies and the findings are inv
 <tr><td>6. Project facts</td><td>Finds the project name, proponent, consultant, location, area, dates and coordinates, and describes what the project does and uses: water supply, wastewater, land, nearby rivers and protected areas, fuel and chemicals, approvals already held.</td></tr>
 <tr><td>7. Summary</td><td>Writes a short description of the project.</td></tr>
 <tr><td>8. Applicability filter</td><td>Decides, from those project characteristics, which requirements this project triggers (a hotel on public water does not trigger the rules on water licences).</td></tr>
-<tr><td>9. Gap analysis</td><td>Each applicable requirement is checked and marked <b>covered</b>, <b>partial</b> or <b>missing</b>. A duty to do something is compared with the most relevant commitments and statements. A requirement about what the report must <b>contain</b> (that something is described, mapped or assessed) is <a href="#content">looked up in the report's own text</a>.</td></tr>
+<tr><td>9. Gap analysis</td><td>Each requirement that applies is checked and marked <b>covered</b>, <b>partial</b> or <b>missing</b>. So is one for
+which it could not be decided whether it applies; its finding is kept apart and counted in no figure. A duty to do something is compared with the most relevant commitments and statements. A requirement about what the report must <b>contain</b> (that something is described, mapped or assessed) is <a href="#content">looked up in the report's own text</a>.</td></tr>
 <tr><td>Report</td><td>Produces a PDF (and, on request, a Word file) with the findings and their sources.</td></tr>
 </table>
 <p><b>Preparation is general; analysis is per project.</b> Reading a law does not depend on any ESIA. It is the
@@ -65,7 +66,7 @@ is read, and it is compared with the laws that are already prepared.</p>
 and then analyses the ESIAs. With <b>Analyse the ESIA reports</b> unticked under “What to run” it does the first part
 alone, for example when the laws are in place but no ESIA has arrived yet.</p>
 <p>The work follows the first three tabs from left to right: <b>Documents → Analysis → Results</b>. GRETA opens on
-Documents. At the foot of the Documents and the Analysis tab a line marked <b>Next step</b> says what to do now, and
+Documents, or on Settings while no model is chosen. At the foot of the Documents and the Analysis tab a line marked <b>Next step</b> says what to do now, and
 its button takes you to the tab where it is done. <b>Settings</b> is used once, before the first run.</p>
 <p>Every tab opens with a box in a thin green frame, on the line under the tabs. It says what the page is for and
 what you can do there. On Analysis its last line says what is ticked, and on Settings it holds the button that stores
@@ -114,7 +115,7 @@ service, or Anthropic. Choosing a provider fills in its usual address.</td></tr>
 <tr><td>Model – reading documents</td><td>The model that reads every piece of text. It is called hundreds of times, so speed matters.</td></tr>
 <tr><td>Model – judging &amp; summarising</td><td>The model that decides applicability and compares requirements with commitments.
 Quality matters more than speed. It may be the same model as above.</td></tr>
-<tr><td>Parallel calls</td><td>How many requests are sent at the same time. Keep 1 for a local model; hosted services can take more.</td></tr>
+<tr><td>Parallel calls</td><td>How many requests are sent at the same time. GRETA starts with 2. Set 1 if a model on your own computer runs short of memory; a hosted service can often take more.</td></tr>
 <tr><td><b>Fetch model list</b></td><td>Asks the service which models it offers and fills the lists of models. For
 Ollama, and for the connection you have saved, GRETA asks by itself when you open Settings; press the button after
 fetching a new model, or after writing a new address or key.</td></tr>
@@ -208,13 +209,15 @@ and the report says which.</p>
 <p>A document that is scanned from the first page to the last is read the same way, page by page. Expect more misread
 words than in a typed document.</p>
 <h3>The report: your organisation, and the PDF</h3>
-<p>These details appear on the front page and in the footer of every report: the reviewing institution,
-department, country, the name of the reviewer (“Reviewed by”), a footer text and a logo.</p>
+<p>The front page of every report shows the reviewing institution, the department, the name of the reviewer
+(“Reviewed by”) and the logo. The foot of each page shows the footer text, or the institution's name if there is
+none.</p>
 <p><b>Choose logo…</b> takes a picture (PNG or JPG) and shows it. GRETA keeps its own copy in the working folder, as
 it does with the documents you add, so the file you chose it from can be moved or deleted afterwards, and the logo
 goes along when the working folder is moved to another computer. <b>Remove logo</b> takes it away again.</p>
-<p><b>Write a PDF report for each ESIA when it has been analysed</b> is ticked from the start: a run then saves a PDF
-in the <i>reports</i> folder as each ESIA is finished. Without the tick the findings are on the Results tab, and the
+<p><b>Write a PDF report for each ESIA when it has been analysed</b> is ticked from the start: when a run has come
+through to the end, it saves a PDF in the <i>reports</i> folder for each ticked ESIA with findings. A run that is
+stopped, or ends on an error, writes none. Without the tick the findings are on the Results tab, and the
 report can be written from there, as PDF or Word.</p>
 <p><b>Save settings</b>, in the box at the top of the page, stores everything else. Nothing but the logo is saved
 until you press it.</p>
@@ -229,8 +232,8 @@ report, and then go on to the Analysis tab with the button on the right.</p>
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>Column / button</th><th>What it does</th></tr>
 <tr><td>Pages</td><td>Number of pages in the PDF (filled in when the document is first read).</td></tr>
-<tr><td>Status</td><td>For a law: “Not read yet”, “Reading not finished”, or “Ready” with the number of requirements
-found. A law that is Ready is not read again. For an ESIA: “Not analysed yet”, “Analysis not finished”, or “Analysed”
+<tr><td>Status</td><td>For a law: “Not read yet”, “Reading not finished”, “Read, not sorted yet” (the requirements are found, but
+their sorting is still to be done), or “Ready” with the number of requirements found. A law that is Ready is not read again. For an ESIA: “Not analysed yet”, “Analysis not finished”, or “Analysed”
 with the number of commitments found. A warning is shown for PDFs without readable text (password-protected or damaged,
 or scanned when nothing is set up to read scanned pages); these cannot be analysed. Rest the pointer on the status
 to see how the pages of a document were read: scanned pages that were read, by what, and pages that were left out.</td></tr>
@@ -245,8 +248,9 @@ and the files you chose stay where they are. You can also drag PDF files from yo
 click when all are ticked unticks them all. It is half filled while some are ticked.</td></tr>
 <tr><td><b>Remove all documents…</b></td><td>At the foot of the tab, while there are documents: starts afresh. Every
 law and every ESIA report is taken out of GRETA as Remove… does for one: the files go to the Trash (on Windows the
-Recycle Bin), and everything read from them and every finding is discarded. Settings, your own wording of the
-instructions, the log and reports already written stay. You are asked to confirm first, and it cannot be done while an
+Recycle Bin), and what was read from them and every finding leave the lists and results. Settings, your own wording
+of the instructions, the log and reports already written stay, and so do, in the <i>data</i> folder, the text GRETA
+took from the files and the model's answers about it. You are asked to confirm first, and it cannot be done while an
 analysis runs. A file that cannot be moved to the Trash stays in the list, with what was read from it.</td></tr>
 <tr><td><b>Remove…</b></td><td>Takes the highlighted document out of GRETA, for instance one that was dragged in by
 mistake. The Delete key does the same. You are asked to confirm first. The file in GRETA's <i>regulations</i> or
@@ -329,8 +333,9 @@ first time GRETA starts. macOS asks once whether GRETA may use the Documents fol
 The working folder is then in OneDrive too, and GRETA says so beside the folder's name.</td></tr>
 <tr><td>From its code</td><td>The folder the code lies in.</td></tr>
 </table>
-<p>The app itself holds no documents and no results. Replacing it with a newer version therefore changes nothing in
-your work, and neither does uninstalling it: the working folder stays where it is until you delete it yourself.
+<p>The app itself holds no documents and no results. Installing a newer version, or uninstalling GRETA, leaves the
+working folder where it is, until you delete it yourself. A newer version may find that some steps have to be done
+again.
 Copying the working folder to another computer takes all of it along: the documents, what was read from them, the
 results and the settings.</p>
 <p>GRETA opens once per working folder. Starting it again while it is open brings the open window to the front
@@ -473,7 +478,7 @@ aside as irrelevant for the project. The newest line is at the bottom, and the l
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>A line that begins with</th><th>Tells of</th></tr>
 <tr><td><b>STARTED:</b></td><td>A run that begins: what is analysed against what.</td></tr>
-<tr><td><b>COMPLETED:</b></td><td>A run that came through. The line after it says how long it took.</td></tr>
+<tr><td><b>COMPLETED:</b></td><td>A run that came through. A line further down says how long it took.</td></tr>
 <tr><td><b>CANCELLED:</b></td><td>A run you stopped. What was finished is kept.</td></tr>
 <tr><td><b>ERROR:</b></td><td>Something that went wrong, with the cause.</td></tr>
 <tr><td><b>WARNING:</b> or <b>NOTE:</b></td><td>Something to look at, for example a document that seems to be in another
@@ -482,10 +487,11 @@ before it.</td></tr>
 </table>
 <p>The log is shown on this tab only. It is kept in the file <code>log.txt</code> in the <i>data</i> folder of the
 working folder, so it is there the next time you open GRETA, and it can be sent along when you ask for help. It holds
-the names of your documents and nothing of their text.</p>
+the names of your documents, and can also hold words about the project, such as the model's reason for setting
+a whole law aside, or what a model service answered when something failed. Read it through before you send it.</p>
 <p>You can leave the window open and do other work. Closing GRETA while an analysis runs asks for confirmation and keeps
-what is finished. Only one analysis can run at a time in the same GRETA folder; a second window or user who presses Run
-is told to wait.</p>
+what is finished. Only one analysis can run at a time in the same working folder; another user of the folder, or a run started from
+the command line, is told to wait.</p>
 <h3>When it has ended</h3>
 <p class="pic"><a href="img/gui_analysis_done.png"><img src="img/thumb/gui_analysis_done.png" width="520"></a><br><span class="hint">Click the picture to enlarge it</span></p>
 <p>A coloured message takes the place of the progress bar and stays until the next run starts:</p>
@@ -501,7 +507,7 @@ again to go on from there.</td></tr>
 The message names the cause. Everything finished so far is kept.</td></tr>
 </table>
 <p>The same headline stands at the top of the window, whatever tab you are on, and if GRETA is in the background when the
-run ends, its icon in the Dock asks for attention. The <b>Next step</b> line at the foot then leads on to the Results
+run ends, its icon in the Dock (on Windows, on the taskbar) asks for attention. The <b>Next step</b> line at the foot then leads on to the Results
 tab.</p>
 
 <a name="results"></a>
@@ -519,7 +525,7 @@ click to highlight several. Copy them with Ctrl+C (⌘C), or right-click the tab
 rows</b> takes every row that is shown. The rows are copied with their headings and can be pasted into a word processor,
 a spreadsheet or a mail as a table, and into a plain text editor as text with a tab between the columns.</td></tr>
 </table>
-<p>The upper box shows the language the documents were read as, the project facts, the summary and the totals. If it starts with a line in bold beginning “Note. This analysis is not complete”, run the analysis again before using the findings: either some requirements were not compared, or a law was read again after this ESIA was analysed. The table lists one requirement per row:</p>
+<p>The upper box shows the language the documents were read as, the project facts, the summary and the totals. If it starts with a line in bold beginning “Note. This analysis is not complete” or “Note. This analysis is out of date”, run the analysis again before using the findings: something was not compared, or a law, the instructions, the language or the reading of scanned pages has changed since. The table lists one requirement per row:</p>
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>Column</th><th>Meaning</th></tr>
 <tr><td>Status</td><td><span style="color:#C0392B"><b>missing</b></span>, <span style="color:#B08000"><b>partial</b></span>
@@ -618,21 +624,23 @@ on how the model is instructed, and whoever reads the report should know.</p>
 <h3>Front page</h3>
 <table class="grid" cellspacing="0" cellpadding="4"><tr><td class="pic"><a href="img/report_cover.png"><img src="img/thumb/report_cover.png" width="300"></a><br><span class="hint">Click the picture to enlarge it</span></td></tr></table>
 <p>A one-page overview: the ESIA under review (project, proponent, consultant, date of the ESIA report, sector, location),
-the review (institution, reviewer, <i>date of review</i>, number of laws compared against), the outcome in three numbers,
+the review (institution, reviewer, <i>date of review</i>, number of laws compared against), the outcome (with rows of their own for requirements whose applicability is
+undetermined, and for guidelines, when there are any),
 and a short explanation of what GRETA is. Your logo is placed at the top. A boxed note appears here, and again in section 2, if the analysis behind the report is not complete.</p>
 
 <h3>Sections 1 and 2 — Project overview and Result at a glance</h3>
 <table class="grid" cellspacing="0" cellpadding="4"><tr><td class="pic"><a href="img/report_overview.png"><img src="img/thumb/report_overview.png" width="300"></a><br><span class="hint">Click the picture to enlarge it</span></td></tr></table>
 <p>Section 1 lists the project facts and the summary. Areas given in hectares are also shown in km².
 Section 2 shows the result as a coloured bar and one row of numbers — to the left of the line the requirements that were
-compared with the report, to the right those that were not — and explains in words where the total comes from, how many
+compared and counted, to the right those that are not counted (those undetermined are compared apart, in section 6) — and explains in words where the total comes from, how many
 gaps are of high severity and which laws and topics they come from, and how to read the coverage percentage. Each of the two
 sections has a page of its own, which is shrunk only if it has more to say than the page holds.</p>
 
 <h3>Section 3 — Findings</h3>
 <table class="grid" cellspacing="0" cellpadding="4"><tr><td class="pic"><a href="img/report_findings.png"><img src="img/thumb/report_findings.png" width="460"></a><br><span class="hint">Click the picture to enlarge it</span></td></tr></table>
 <p>The core of the report, on landscape pages: first the missing requirements, then the partly addressed ones, then the
-covered ones. Within each group the most severe come first. Each row gives the requirement with its source, the
+covered ones. Within each group, findings marked <b>check quote</b> or <b>quote not visible</b>
+come first, then the most severe. Each row gives the requirement with its source, the
 status and severity, what the ESIA says (with page numbers) and the assessment. Where some requirements were looked up
 in the report’s text, each row also says under the requirement how it was checked.</p>
 <p>If a guideline or a standard was among the documents, a part <b>3.4 Guidelines and standards</b> follows, in one
@@ -655,7 +663,7 @@ Each is compared with the report all the same, apart from the others, and shown 
 the reason it is undetermined. These findings are <b>in none of the figures</b>: one that is missing or partial is a gap
 only if you find that the requirement applies. On the Results tab they come last, marked “uncertain whether it
 applies”, and can be shown by themselves.</td></tr>
-<tr><td>7. Method and limitations</td><td>How the numbers were arrived at, the laws used, the AI models used, and a disclaimer.
+<tr><td>7. Method and limitations</td><td>How the numbers were arrived at, the laws used, the language models named in Settings when the report is written, with a paragraph on each (if you have changed models since the analysis, it names the new ones), and a disclaimer.
 How many findings rest on your own choice of method or search words, and <b>how far each way of checking has been
 tried</b>. The front page says which language the documents were read as.
 A table, <b>The documents read</b>, gives each document of the analysis a row: the ESIA report first, then the laws,
@@ -736,10 +744,11 @@ has typed text is skipped, as are maps and figures.</li>
 <li><b>An annex is not the proponent speaking.</b> Terms of reference, letters and forms in the annexes are read, and the
 model is told to take from them only what shows that something is in place (an approval, a title, an agreement). Check
 evidence that cites an annex page with that in mind.</li>
-<li><b>It reads the ESIA, nothing else.</b> A promise made in a separate management plan, permit application or letter is
-not seen unless that document is also added as an ESIA.</li>
-<li><b>Quotes are checked.</b> A requirement or commitment is kept only if its quoted text is found in the document, so
-GRETA does not invent sources. A quote that the model shortened with “…” is accepted when every piece of it stands in
+<li><b>Each ESIA is read by itself.</b> A promise made in a separate management plan, permit application or letter is
+not seen. Added as an ESIA of its own, such a document gets its own report and does not count for the first. To have
+it counted, join the documents into one PDF before you add it.</li>
+<li><b>Quotes are checked.</b> A requirement or commitment is kept only if its quoted text is found in the document, word for word or very
+nearly, so GRETA does not invent sources. A quote that the model shortened with “…” is accepted when every piece of it stands in
 the document, in order and close together. A quote stitched together from different places is not, so a few real items
 are still lost.</li>
 <li><b>Project facts come from the first part of the ESIA.</b> A fact that appears only late in the document may be missing.</li>
@@ -774,13 +783,15 @@ ESIAs again…” (all ticked ESIAs). The laws are not read again.</td></tr>
 document is probably not in the language chosen under Settings, <a href="#language">Language of the documents</a>.
 Choose the language the documents are in, save, and run again. If the language is right, the law may hold no duty
 for a project, or its text may be a poor scan.</td></tr>
-<tr><td>Everything shows as not read after I changed the language</td><td>That is as it should be: what was read as one
-language is not valid for another. Run the analysis. If you changed the language by mistake and have not run anything
+<tr><td>Laws are no longer “Ready” after I changed the language</td><td>That is as it should be: what was read as one
+language is not valid for another. ESIA reports may still say “Analysed”; the Analysis tab shows that there is work to
+do. Run the analysis. If you changed the language by mistake and have not run anything
 since, change it back and save: what was done is valid again.</td></tr>
-<tr><td>A law that was Ready shows “Not read yet” again</td><td>Its PDF file was replaced or changed, so it has to be read
-once more. This can also happen to all laws after GRETA itself has been updated.</td></tr>
-<tr><td>“Another analysis is already running in this folder”</td><td>Wait until it has finished, or close the other
-GRETA window. If GRETA was closed by force, the block clears by itself.</td></tr>
+<tr><td>A law that was Ready is no longer Ready</td><td>“Not read yet”: its PDF file was replaced or changed.
+“Reading not finished” or “Read, not sorted yet”: this can happen after GRETA has been updated, or after the
+instructions or the language were changed. Press Run analysis.</td></tr>
+<tr><td>“Another analysis is already running in this folder”</td><td>Wait until it has finished. If GRETA was closed
+by force, the block clears by itself: on a Mac at once, on Windows after up to 25 minutes.</td></tr>
 <tr><td>A box says “Something went wrong”</td><td>GRETA keeps running; try the action again. The details are written to
 the file <code>data/greta-errors.log</code>, which is useful when you ask for help.</td></tr>
 <tr><td>A document shows “no readable text”</td><td>The PDF is password-protected or damaged, or it is scanned and
@@ -842,7 +853,8 @@ during construction?”) is understood. Ticking other reports, or <b>New convers
 <tr><td>The answer</td><td>Written by the model from a small part of the documents: the passages of the report and the
 requirements of the laws that the search brings for this question, with what GRETA's analysis holds on each
 requirement (covered, partial, missing, undetermined, set aside or not compared).</td></tr>
-<tr><td>Quotations</td><td>Shown only when they stand word for word in what the model was given. Click the link to
+<tr><td>Quotations</td><td>Shown only when they are found in what the model was given; in a report small
+differences are allowed, as for the quotes of an analysis. Click the link to
 see that page of the PDF, with the quotation marked; step to the pages around it, or tick <b>As the text GRETA
 read</b>. A quotation shows that the words are there, not that the answer reads them
 rightly.</td></tr>
@@ -852,10 +864,11 @@ lacks it</b>: the line under the answer says which pages were looked at.</td></t
 first, in its own words and with its own counts. A report that has not been analysed has none.</td></tr>
 </table>
 <p><b>The search</b> goes by words and, where there is a model made for it, by meaning. With Ollama, fetch a small one
-once: <code>ollama pull nomic-embed-text</code>; it is then used by itself. With another service, name the model under
-<b>Settings</b>, “Model – search in Conversation”. Without one the search is by words only, and misses more. A long
-report takes a moment the first time it is searched. As in an analysis, what the model is given goes to the model you
-have chosen: on your own computer it stays there.</p>
+once: <code>ollama pull nomic-embed-text</code>; it is then used by itself. With an OpenAI-compatible service, name the model
+under <b>Settings</b>, “Model – search in Conversation”, and save; with Anthropic the search is by words only.
+Without such a model the search misses more. A long report takes a moment the first time it is searched. With such a
+model the whole text of the ticked reports and the requirements of the laws go to your service for the search, not
+only what an answer is written from. With models on your own computer it all stays there.</p>
 <p><b>What it can be trusted with, as far as it has been tried</b> (by its maker alone): asked 27 single questions about
 three long assessments, with a model on the maker's own computer, it answered 24 rightly; the others it mostly said it
 had not found. Earlier forms of it also gave answers that the documents contradict: a figure taken from the wrong

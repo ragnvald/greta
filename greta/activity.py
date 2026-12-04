@@ -44,8 +44,8 @@ def line(message: str, kind: str = "", at: float | None = None) -> str:
 
 
 def note(message: str, kind: str = "") -> str:
-    """Write one line to the log and tell whoever listens. → the line. A message that already
-    begins with one of the words in capitals (as the lines of a run do) is taken as it is."""
+    """Write one line to the log and tell whoever listens. → the line. The lines of a run already
+    begin with a word in capitals, and come without `kind`."""
     text = line(message, kind)
     with _lock:
         try:

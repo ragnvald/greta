@@ -137,8 +137,8 @@ USE_LABELS = {"esia": "Compared with the ESIA", "general": "General or condition
 
 class ItemsDialog(QDialog):
     """Browse what was extracted from one document: the requirements of a law,
-    or the commitments of an ESIA. The one thing that can be changed: how a requirement
-    is compared with a report."""
+    or the commitments of an ESIA. What can be changed concerns a requirement: how it is
+    compared with a report, and the words it is looked up by in a report's text."""
 
     def __init__(self, con, doc, parent=None):
         super().__init__(parent)
@@ -1034,8 +1034,9 @@ class DocumentsTab(QWidget):
         self.changed.emit()
 
     def refresh_status(self):
-        """Rewrite only the Pages and Status columns and the caption. Safe to call while
-        an analysis runs: the lists are not rebuilt and nothing is re-estimated."""
+        """Rewrite the columns and tooltips, the boxes in the heads of the lists, the caption and
+        the next step. Safe to call while an analysis runs: the lists are not rebuilt and nothing
+        is re-estimated."""
         was, self._loading = self._loading, True          # setText fires itemChanged
         seen = {}                                         # kind → (listed, ticked, ticked but not ready)
         for kind, tree in self.trees.items():
@@ -1188,7 +1189,7 @@ class AnalysisTab(QWidget):
         self.table.setRowCount(3)               # until the first estimate arrives
         self._fit_table()
         v.addWidget(self.table)
-        self.total_label = Wrapped()            # what the buttons will cost (when a part is open), and warnings
+        self.total_label = Wrapped()            # what a run will cost (when a part is open), and warnings
         self.total_label.hide()
         v.addWidget(self.total_label)
         lay.addWidget(box)
@@ -1584,9 +1585,9 @@ class AnalysisTab(QWidget):
             self._spin.stop()
         elif not self._spin.isActive():
             self._spin.start()
-        # Under the table: what the buttons will cost, in words, for the one who has opened a part
+        # Under the table: what a run will cost, in words, for the one who has opened a part
         # to see the steps; the three lines say the same in figures. Warnings are always shown.
-        # While a run goes on the cost of the buttons is left out: no button can be pressed, and its
+        # While a run goes on the cost is left out: “Run analysis” cannot be pressed, and its
         # figures are those of the last look at the whole, which the table has counted down since
         # (the sentence said "5 min" under a table that said "4 min").
         notes = []
@@ -2059,8 +2060,8 @@ class ConversationTab(QWidget):
                 if self.reports.item(i).checkState() == Qt.Checked]
 
     def refresh_list(self):
-        """The reports there are now. The ticks stay; a conversation about a report that is gone, or
-        that has been analysed since, is started anew."""
+        """The reports there are now. The ticks stay (with none, an only analysed report is ticked).
+        When anything in the list has changed, and after every run, the conversation is started anew."""
         now = chat.readable(self.con)
         seen = [(d["id"], d["sha"], d["analysed"]) for d in now]
         if seen == getattr(self, "_seen", None):
@@ -2696,7 +2697,7 @@ class SettingsTab(QWidget):
         self.b_test.setToolTip(wording.TEST_CONNECTION_TIP if both else wording.TEST_CONNECTION_NO_MODEL)
 
 
-# -------------------------------------------------------------------- main
+# ------------------------------------------------- instructions, help, about
 class InstructionsPanel(QWidget):
     """What the model is told at each step, in GRETA's standard wording or the user's own. It is
     the content of the window the Settings tab opens (`InstructionsDialog`).
@@ -3155,7 +3156,7 @@ class HelpTab(QWidget):
 
 class AboutDialog(QDialog):
     """How GRETA's findings are to be read, whose it is and under which licences, where the
-    user's work is kept, and why it has its name and whom to ask for advice: one page each, in
+    user's work is kept, and why it has its name and whom to ask a question: one page each, in
     that order, with the topics at the left and Back and Next at the foot. The licences of PyMuPDF and Qt require the way to the licence texts and the
     source code to be easy to find; it is the button on the licence page. How GRETA is used is not
     told here: the window points to the Help tab."""
@@ -3280,6 +3281,7 @@ class AboutDialog(QDialog):
         self.accept()
 
 
+# -------------------------------------------------------------------- main
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()

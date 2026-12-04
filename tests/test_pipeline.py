@@ -509,7 +509,7 @@ def test_scanned_pages_read_by_a_model_are_named_and_a_change_of_reader_is_notic
     monkeypatch.setattr(extract, "page_states", pdf_text.page_states)
     est = pipeline.estimate(con, [1, 2], [3], SETTINGS)             # before the run: what the model will have to read
     assert any("2 scanned pages will be read by the model eyes:7b when the run starts, which takes about 48 seconds" in w for w in est.warnings)
-    assert est.scan_seconds == 48
+    assert sum(s.seconds for s in est.steps if s.step in pipeline.SCAN_STEPS) == 48
     reading = {s.step: s for s in est.steps}["esia_scans"]          # its own step in the table, in model calls
     assert (reading.calls, reading.unit, reading.of, reading.done) == (4, "model call", 1, 0)
     assert reading.found == {"read": 0, "left": 0, "pictures": 0, "scanned": 2, "stuck": 0}

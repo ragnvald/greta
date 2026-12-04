@@ -135,13 +135,13 @@ def test_renamed_file_keeps_its_results(tmp_path, monkeypatch):
     con.execute("INSERT INTO requirements(doc_id, quote, text) VALUES(?, 'q', 't')", (did,))
     con.commit()
     (regs / "scan0042.pdf").rename(regs / "Water Act 2018.pdf")           # tidy the title
-    assert db.pending_removals(con) == []
+    assert db.pending_losses(con)["gone"] == []
     r = db.scan_folders(con)
     assert (r["renamed"], r["added"], r["removed"]) == (1, 0, 0)
     assert con.execute("SELECT title FROM documents WHERE id=?", (did,)).fetchone()[0] == "Water Act 2018"
     assert con.execute("SELECT COUNT(*) FROM requirements WHERE doc_id=?", (did,)).fetchone()[0] == 1
     (regs / "Water Act 2018.pdf").unlink()                                # really removed
-    assert db.pending_removals(con) == ["Water Act 2018"]
+    assert db.pending_losses(con)["gone"] == ["Water Act 2018"]
     assert db.scan_folders(con)["removed"] == 1
     assert con.execute("SELECT COUNT(*) FROM requirements").fetchone()[0] == 0
     oid = con.execute("SELECT id FROM documents WHERE title='other'").fetchone()[0]
@@ -841,12 +841,12 @@ def test_a_reading_that_ran_on_or_went_in_circles_is_never_used(tmp_path, monkey
 
 
 def test_agreement_between_two_readings():
-    from greta.pdf_text import agreement
+    from greta.pdf_text import both
+    agreement = lambda x, y: both(x, y)[1]
     a = "The plot is held under a lease of 99 years from the Malawi Housing Corporation."
     assert agreement(a, a.upper().replace(".", "")) == 1.0                # case and punctuation do not count
     assert 0.8 < agreement(a, a.replace("99 years", "89 year")) < 1.0
     assert agreement(a, "Name Village Signature Phone") < 0.2 and agreement(a, "") == 0.0 and agreement("", "") == 0.0
-    from greta.pdf_text import both
     assert both("Fax : +265 1 555 010\nThe Urban Area Assembly decides.", "Fax : +265 1 558 866\nThe Council Assembly decides.")[0] == \
         "Fax : +265 1 [?]\nThe [?] Assembly decides."
     assert both(a, a) == (a, 1.0) and both("", a) == ("", 0.0)

@@ -144,8 +144,8 @@ class RunLock:
     one database, and two runs writing the same tables would garble both.
 
     The lock is a small file holding the owner's process id; its timestamp is
-    refreshed after every model call. A lock whose owner has died, or that shows no
-    sign of life for longer than any model call can take, is taken over."""
+    refreshed after every model call. A lock that shows no sign of life for longer than any
+    model call can take is taken over; on the Mac and Linux also at once when its owner has died."""
 
     def __init__(self, path: Path | None = None, stale_s: float = 1500):
         self.path, self.stale_s, self.held = Path(path or LOCK_PATH), stale_s, False
@@ -503,7 +503,8 @@ class Pipeline:
                                          extract.scope_prompt, extract.parse_general, label)
             # What the model left out twice is asked once more, one requirement to a question. What
             # is still left is compared with the report, to be safe: a law must become ready in one
-            # run, for a model at temperature 0 answers the same question the same way every time.
+            # run, and a model asked at temperature 0 would only answer the same way again (some
+            # newer Claude models are asked without it, `llm._post_anthropic`).
             if missed:
                 more, missed = self._ask("scope", missed, 1, instructions.current("scope"),
                                          extract.scope_prompt, extract.parse_scope, label)
@@ -677,8 +678,8 @@ class Pipeline:
 
     # ---------------------------------------------------------------- step 8: which requirements apply
     def universe(self, reg_ids) -> list[dict]:
-        """Requirements screened for applicability: selected laws, duties on the
-        developer, not operational/administrative ones (unclassified = kept).
+        """Requirements screened for applicability: selected laws, duties that are not an
+        authority's, not operational/administrative ones (unclassified = kept).
         "general" compliance duties are screened too, but never compared."""
         if not reg_ids:
             return []
@@ -722,7 +723,8 @@ class Pipeline:
             self.log(f"Applicability → {doc['title']} ({len(reqs)} requirements)")
             failed = 0
 
-            # (i) whole laws: one call, removes e.g. a pesticides act for a quarry
+            # (i) whole laws: one call for the laws and one for the guidelines (when there are two
+            # or more of them), removes e.g. a pesticides act for a quarry
             by_law: dict[int, list[dict]] = {}
             for r in reqs:
                 by_law.setdefault(r["doc_id"], []).append(r)
@@ -1112,7 +1114,7 @@ class Pipeline:
             lock.release()
 
 
-_NO_SETTINGS = {"llm": {"parallel_calls": 1}}       # enough for status questions; avoids reading settings.json
+_NO_SETTINGS = {"llm": {"parallel_calls": 1}}       # enough for status questions; language and piece size come from the file
 
 
 def law_status(con, doc) -> str:
@@ -1121,8 +1123,9 @@ def law_status(con, doc) -> str:
 
 
 def esia_status(con, doc) -> str:
-    """'analysed' (the comparison finished and is still valid), 'started' (something
-    was extracted, or the results went out of date), or 'new'."""
+    """'analysed' (the comparison has finished and its mark has not been taken away; the mark is
+    not checked here against the settings and wordings in force), 'started' (something was extracted,
+    or the mark was taken away because what the results rested on changed), or 'new'."""
     did = doc["id"]
     if con.execute("SELECT 1 FROM step_state WHERE doc_id=? AND step='gap'", (did,)).fetchone():
         return "analysed"
@@ -1162,10 +1165,6 @@ class Estimate:
     laws_ready: int = 0        # … of which prepared already
     esias_total: int = 0       # ticked ESIA reports that can be read
     esias_todo: int = 0        # … of which something is still to do for this set of laws
-
-    @property
-    def scan_seconds(self) -> float:     # of `seconds`: the reading of scanned pages
-        return sum(s.seconds for s in self.steps if s.step in SCAN_STEPS)
 
     @property
     def seconds(self) -> float:
@@ -1272,11 +1271,12 @@ def found(con, reg_ids: list[int], eia_ids: list[int]) -> dict[str, dict]:
 
 def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None = None,
              again: Iterable[str] = (), running: bool = False) -> Estimate:
-    """What is done, and the model calls and time still needed. Exact for the steps asked in
-    one round (the real prompts are built and looked up in the cache); approximate for the others until their
-    inputs exist. Every step also says for how many documents it is finished and still
-    valid (`done` of `of`) and what it has produced (`found`), so that the table has
-    something to say after a run, when nothing is left.
+    """What is done, and the model calls and time still needed. Exact for requirements, commitments
+    and facts (the real prompts are built and looked up in the cache); a flat figure for the summary;
+    approximate for the steps asked in several rounds (`SEVERAL_ROUNDS`) until their inputs exist.
+    Every step also says for how many documents it is finished and still valid (`done` of `of`)
+    and what it has produced (`found`), so that the table has something to say after a run, when
+    nothing is left.
 
     `again` are the steps a run does from the start (`steps_again`): the model is asked
     anew, so its stored answers do not count as kept. Before such a run (`running` false)
