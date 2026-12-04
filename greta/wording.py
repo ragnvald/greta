@@ -610,12 +610,17 @@ def remove_all_question(laws: int, esias: int, read: bool, trash: str) -> str:
             + "\n\nThis cannot be undone from GRETA; the files can be taken back from the " + trash + ".")
 
 
-def removed_all_note(n: int, left: int, trash: str) -> str:
-    """The line under the lists after all documents were removed. `left` = files that could not be moved."""
+def removed_all_note(n: int, left: int, trash: str, stuck: int = 0) -> str:
+    """The line under the lists after all documents were removed. `left` = files that could not be moved;
+    `stuck` = files that were moved, whose entry could not be taken off the list."""
+    if not (left or stuck):
+        return f"All documents were removed ({_count(n, 'document')}). The files are in the {trash}."
+    out = [f"{n - left - stuck} of {_count(n, 'document')} were removed."]
     if left:
-        return (f"{n - left} of {_count(n, 'document')} were removed. {left} could not be moved to the {trash} and "
-                "are still listed.")
-    return f"All documents were removed ({_count(n, 'document')}). The files are in the {trash}."
+        out.append(f"{left} could not be moved to the {trash} and are still listed.")
+    if stuck:
+        out.append(f"{stuck} could not be taken off the list, though the file is in the {trash}: press “{RESCAN}”.")
+    return " ".join(out)
 
 
 def log_removed_all(laws: int, esias: int) -> str:
@@ -1409,7 +1414,7 @@ def instruction_state(own: bool, unsaved: bool) -> str:
 
 def instruction_effect(key: str) -> str:
     """What saving another wording leads to. Nothing is discarded when it is saved."""
-    if key in ("method", "terms"):
+    if key in ("scope", "general", "method", "terms"):
         return ("With another wording the requirements of the laws are sorted again the next time you prepare the laws "
                 "or run the analysis. The laws are not read again. What was found with the earlier wording stays until "
                 "then.")
@@ -1700,10 +1705,12 @@ def standing_question(title: str, now: str, read: bool, used: int) -> str:
 
 # The report's account of the language models (section 7, after the documents): a paragraph
 # each, of what it did, where it ran, what the service says of it and how far its answers were
-# checked. From the settings as they are when the report is written.
+# checked. The models are those noted as the work was done (`report._model_roles`).
 MODELS_HEADING = "The language models"
-MODELS_INTRO = ("The language models named in GRETA's settings when this report was written, and what each was "
-                "used for. A finding is only as good as the model that made it.")
+MODELS_INTRO = ("The language models that did the work this report rests on, and what each was used for. A finding "
+                "is only as good as the model that made it.")
+MODELS_ASSUMED = ("For some of that work GRETA had not noted which model did it, because it was done with an earlier "
+                  "version; for that part the model chosen under Settings when this report was written is named.")
 MODEL_ROLE = {
     "extract": ("read the documents: it drew the requirements from the laws, the commitments from the ESIA "
                 "report and the project facts"),
@@ -1723,7 +1730,12 @@ MODEL_CHECKED = {
 PROVIDER_NAME = {"ollama": "Ollama", "openai": "an OpenAI-compatible interface", "anthropic": "Anthropic's interface"}
 
 
-def model_paragraph(name: str, roles: list[str], provider: str, local: bool, details: dict | None) -> str:
+def models_intro(assumed: bool) -> str:
+    return f"{MODELS_INTRO} {MODELS_ASSUMED}" if assumed else MODELS_INTRO
+
+
+def model_paragraph(name: str, roles: list[str], provider: str, local: bool, details: dict | None,
+                    asked: bool = True) -> str:
     """A few sentences on one model: what it did, where it ran, what the service says
     of it, and how far its answers were checked."""
     did = "; it also ".join(MODEL_ROLE[r] for r in roles if r in MODEL_ROLE)
@@ -1743,7 +1755,8 @@ def model_paragraph(name: str, roles: list[str], provider: str, local: bool, det
     if said:
         out.append("The service describes it as a model " + ", ".join(said) + ".")
     else:
-        out.append("The service did not tell GRETA its size or family when the report was written.")
+        out.append("The service did not tell GRETA its size or family when the report was written." if asked else
+                   "GRETA did not ask for its size or family: its service is not the one now chosen under Settings.")
     out += [MODEL_CHECKED[r] for r in roles if r in MODEL_CHECKED]
     return " ".join(out)
 

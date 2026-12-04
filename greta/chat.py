@@ -194,6 +194,20 @@ def held(con, eia_id: int, reqs: list[dict], analysed: bool) -> dict[int, dict]:
     return out
 
 
+def _whole_pieces(material: list[tuple[str, str]], items: dict) -> str:
+    """The material as the model gets it, at most `BODY_CAP` characters and cut between its pieces. A
+    piece there is no room for is left out whole, and taken from `items`: nothing can be quoted, or said
+    to have been looked at, that the model was not shown."""
+    shown, room = [], BODY_CAP
+    for name, text in material:
+        if len(text) <= room:
+            shown.append(text)
+            room -= len(text) + 2                     # the blank line between pieces
+        else:
+            items.pop(name, None)
+    return "\n\n".join(shown)
+
+
 class Conversation:
     """One conversation about the assessments chosen. Everything it needs from the database is read
     when it is made; nothing is written, and the database is not held while the model is asked."""
@@ -269,12 +283,12 @@ class Conversation:
             self.history.append((question, reply["answer"]))
             return reply
 
-        material, items, looked = [], {}, []
+        material, items = [], {}                  # (name of a piece, its text); "" for what cannot be quoted
         analysed = [d for d in picked if d["analysed"]]
         if analysed:
-            material.append("COUNTS OF WHAT GRETA HOLDS (made by the program):\n" + "\n".join(
+            material.append(("", "COUNTS OF WHAT GRETA HOLDS (made by the program):\n" + "\n".join(
                 f"{d['title']}: " + ", ".join(f"{k} {sum(v['kind'] == k for v in d['held'].values())}"
-                                               for k in (*KINDS, "set aside", "not compared")) for d in analysed))
+                                               for k in (*KINDS, "set aside", "not compared")) for d in analysed)))
         per = PASSAGES.get(len(picked), max(2, SHARED // len(picked)))
         n = 0
         for d in picked:
@@ -282,16 +296,17 @@ class Conversation:
             for c in sorted(hits, key=lambda c: c.p_from):
                 n += 1
                 items[f"P{n}"] = ("report", c, d)
-                material.append(f"[P{n}] REPORT: {d['title']}\n{c.text}")
-            looked.append({"report": d["title"], "doc_id": d["id"],
-                           "pages": sorted({p for c in hits for p in range(c.p_from, c.p_to + 1)})})
+                material.append((f"P{n}", f"[P{n}] REPORT: {d['title']}\n{c.text}"))
         why = max(60, 200 // len(picked))
         for k, r in enumerate(self.laws.top(full, terms, LAW_HITS, self.s, self.model), 1):
             items[f"L{k}"] = ("law", r, None)
             notes = "".join(f"\n    GRETA on {d['title']}: {d['held'][r['id']]['kind']} -- {d['held'][r['id']]['why'][:why]}"
                             for d in analysed)
-            material.append(f"[L{k}] LAW: {r['law']}, {r['section'] or ''} p.{r['page']}: {r['quote']}{notes}")
-        body = "\n\n".join(material)[:BODY_CAP]
+            material.append((f"L{k}", f"[L{k}] LAW: {r['law']}, {r['section'] or ''} p.{r['page']}: {r['quote']}{notes}"))
+        body = _whole_pieces(material, items)
+        looked = [{"report": d["title"], "doc_id": d["id"],
+                   "pages": sorted({p for kind, c, of in items.values() if kind == "report" and of is d
+                                    for p in range(c.p_from, c.p_to + 1)})} for d in picked]
 
         on_stage(wording.CHAT_ANSWERING)
         got = self._ask(ANSWER_SYSTEM, f"CONVERSATION:\n{past}\n\nQUESTION: {full}\n\nMATERIAL:\n{body}", 900)

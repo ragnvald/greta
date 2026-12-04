@@ -135,6 +135,8 @@ def _demo_states(relpath, sha, _real=pdf_text.page_states):
 
 pdf_text.page_states = _demo_states
 UNSURE_PAGES = [ESIAS[0][1] - 3, ESIAS[0][1] - 2]
+# the scanned pages as the table counts them (`_demo_states`): in the one ESIA that has any
+SCANS = {"scanned": 8, "read": 6, "left": 2, "pictures": 3}
 
 PAD = [("The Agency shall keep a public register of all licences issued under this Act.", "authority"),
        ("An application for a permit must be made in the prescribed form and accompanied by the prescribed fee.", "developer"),
@@ -241,6 +243,33 @@ def snap(widget, name):
     full.scaledToWidth(THUMB_GUI, Qt.SmoothTransformation).save(str(IMG / "thumb" / f"{name}.png"))
 
 
+def finish_the_rest(con):
+    """The law that is not read and the ESIA that is not analysed become both, for the picture of a run
+    that has ended. → what takes it back."""
+    p = pipeline.Pipeline(con, config.load_settings())
+    law, esia = (con.execute("SELECT * FROM documents WHERE title=?", (t,)).fetchone()
+                 for t in (LAWS[3][0], ESIAS[1][0]))
+    for k in range(70):
+        con.execute("INSERT INTO requirements(doc_id,page,section,quote,text,topic,addressee,rtype,scope,method) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?)", (law["id"], 5 + k, f"Section {k + 1}", f"demo {k}", f"demo {k}", "other",
+                                                  "developer", "procedural", "outside", "promise"))
+    p._set_state(law["id"], "requirements", pipeline.text_sig(law))
+    p._set_state(law["id"], "scope", p.scope_inputs(law)[1])
+    p._set_state(law["id"], "method", p.method_inputs(law)[1])
+    for k in range(32):                          # 244 commitments in all, as the table says
+        con.execute("INSERT INTO commitments(doc_id,page,quote,text,topic,ctype) VALUES(?,?,?,?,?,?)",
+                    (esia["id"], 1, f"demo {k}", f"demo {k}", "other", "mitigation"))
+    for step in pipeline.ESIA_STEPS:
+        p._set_state(esia["id"], step, "demo")
+    con.commit()
+
+    def undo():
+        for table, doc in (("requirements", law), ("commitments", esia), ("step_state", law), ("step_state", esia)):
+            con.execute(f"DELETE FROM {table} WHERE doc_id=?", (doc["id"],))
+        con.commit()
+    return undo
+
+
 def shots(con):
     from PySide6.QtWidgets import QApplication, QTabWidget
     app = QApplication.instance() or QApplication([])
@@ -272,9 +301,11 @@ def shots(con):
     a._show_estimate(pipeline.Estimate(
         measured=True, laws_total=5, laws_ready=4, esias_total=2, esias_todo=2,
         warnings=[wording.ocr_unsure(ESIAS[0][0], UNSURE_PAGES)], steps=[
+            S("law_scans", done=5, of=5, found={"scanned": 0}),
             S("requirements", 46, 23, 0, 23 * 14, done=4, of=5, found={"n": 212}),      # 23 of its 46 are answered
             S("scope", 4, 0, 0, 4 * 13, True, done=4, of=5,
               found={"n": 212, "esia": 74, "general": 21, "outside": 63, "authority": 54}),
+            S("esia_scans", done=2, of=2, found=SCANS),
             S("commitments", 58, 0, 0, 58 * 9, done=1, of=2, found={"n": 131, "in_place": 14}),
             S("facts", 1, 0, 0, 14, done=1, of=2), S("summary", 1, 0, 0, 20, done=1, of=2),
             S("applicability", 14, 0, 0, 14 * 13, True, done=0, of=2,
@@ -307,9 +338,14 @@ def shots(con):
     # … and as it looks when that run has ended.
     a._running, a._run = False, None
     a._open = set()                              # … with the table as it opens: three lines
+    undo = finish_the_rest(con)                  # the lists under the table are to agree with it
+    a._fill_lists()
+    w.docs.refresh_status()
     a._show_estimate(pipeline.Estimate(measured=True, laws_total=5, laws_ready=5, esias_total=2, esias_todo=0, steps=[
+        S("law_scans", done=5, of=5, found={"scanned": 0}),
         S("requirements", done=5, of=5, found={"n": 282}),
         S("scope", done=5, of=5, found={"n": 282, "esia": 101, "general": 27, "outside": 82, "authority": 72}),
+        S("esia_scans", done=2, of=2, found=SCANS),
         S("commitments", done=2, of=2, found={"n": 244, "in_place": 26}), S("facts", done=2, of=2), S("summary", done=2, of=2),
         S("applicability", done=2, of=2, found={"compare": 93, "general": 21, "set_aside": 101, "unclear": 8}),
         S("gap", done=2, of=2, found={"covered": 41, "partial": 29, "missing": 23})]))
@@ -332,6 +368,9 @@ def shots(con):
     a._show_log(True)                            # … and opened in this picture, which the guide's section on the log shows
     settle()
     snap(w, "gui_analysis_done")
+    undo()                                       # the other pictures show one law and one ESIA still to do
+    a._fill_lists()
+    w.docs.refresh_status()
     a._show_log(False)
     a.outcome.hide()
     a.state.emit("")
@@ -405,7 +444,8 @@ def report_pages(con, eia):
     out = report.build_pdf(con, eia, HOME / "demo.pdf")
     d = pymupdf.open(out)
     find = lambda s: next(i for i, p in enumerate(d) if s in p.get_text())
-    for name, i in (("report_cover", 0), ("report_overview", 1), ("report_findings", find("3. Findings")),
+    for name, i in (("report_cover", 0), ("report_overview", find("1. Project overview")),
+                    ("report_result", find("2. Result at a glance")), ("report_findings", find("3. Findings")),
                     ("report_general", find("4. General and conditional"))):
         wide = d[i].rect.width > 600
         for folder, width in ((IMG, FULL_LANDSCAPE if wide else FULL_PORTRAIT),

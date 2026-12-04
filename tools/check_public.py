@@ -76,7 +76,7 @@ def strings(x):
 
 def text_of(folder: str) -> set[str]:
     out: set[str] = set()
-    for pdf in sorted(glob.glob(str(REPO / folder / "*.pdf"))):
+    for pdf in sorted(p for p in (REPO / folder).rglob("*") if p.suffix.lower() == ".pdf" and p.is_file()):  # as GRETA
         try:
             with pymupdf.open(pdf) as doc:
                 out |= runs(" ".join(page.get_text() for page in doc))

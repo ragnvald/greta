@@ -1188,7 +1188,8 @@ def test_the_instructions_tab_says_whose_words_are_in_force():
     assert w.instructions_count(3).startswith("3 instructions are")
     assert w.instruction_state(False, False) == "GRETA's standard wording"
     assert w.instruction_state(True, True) == "Your own wording · changes not saved"
-    assert "laws are read again" in w.instruction_effect("general") and "ESIA reports are analysed again" in w.instruction_effect("gap")
+    assert "laws are read again" in w.instruction_effect("requirements") and "ESIA reports are analysed again" in w.instruction_effect("gap")
+    assert all("are sorted again" in w.instruction_effect(k) for k in ("scope", "general", "method", "terms"))
     assert "already had this wording" in w.instruction_saved("gap", False, True)
     assert "standard wording again" in w.instruction_saved("gap", True, False)
     assert "in your own words" in w.instruction_saved("gap", True, True)
@@ -1518,6 +1519,8 @@ def test_removing_all_documents_says_what_goes_and_what_stays():
     assert unread.startswith("Remove all documents: 1 law?") and "finding" not in unread
     assert w.removed_all_note(9, 0, "Trash") == "All documents were removed (9 documents). The files are in the Trash."
     assert w.removed_all_note(9, 2, "Trash").startswith("7 of 9 documents were removed. 2 could not be moved")
+    stuck = w.removed_all_note(9, 0, "Trash", 1)
+    assert stuck.startswith("8 of 9 documents were removed. 1 could not be taken off") and w.RESCAN in stuck
     assert w.log_removed_all(6, 3) == "All documents removed: 6 laws and 3 ESIA reports"
     code = Path(gui.__file__).read_text(encoding="utf-8")
     assert "def remove_all(self)" in code and "self.b_clear.setVisible(listed)" in code

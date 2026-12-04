@@ -863,7 +863,7 @@ class DocumentsTab(QWidget):
                                 wording.remove_all_question(laws, len(docs) - laws, read, TRASH),
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
-        left, gone = 0, set()
+        left, stuck, gone = 0, 0, set()
         for d in docs:
             path = dbm.doc_abspath(d["relpath"])
             if path.is_file() and not move_to_trash(path):
@@ -874,11 +874,13 @@ class DocumentsTab(QWidget):
             except sqlite3.OperationalError:    # the file is gone: Rescan takes the row, and asks first
                 self.con.rollback()
                 self.b_rescan.show()
+                stuck += 1
             gone.add(d["relpath"])
         if self._fingerprint is not None:       # these files are no news to the folder watch
             self._fingerprint = tuple(f for f in self._fingerprint if f[0] not in gone)
-        self.folder_note.setText(wording.removed_all_note(len(docs), left, TRASH))
-        activity.note(wording.log_removed_all(laws, len(docs) - laws))
+        said = wording.removed_all_note(len(docs), left, TRASH, stuck)
+        self.folder_note.setText(said)
+        activity.note(said if left or stuck else wording.log_removed_all(laws, len(docs) - laws))
         self.refresh()
 
     def remove(self, kind):
@@ -2027,7 +2029,14 @@ class ConversationTab(QWidget):
         right.addWidget(self.view, 1)
         self.status = QLabel()
         self.status.setWordWrap(True)
-        right.addWidget(self.status)
+        self.wheel = QLabel()                    # the wheel of the analysis, while an answer is waited for
+        self.wheel.hide()
+        self._frame, self._spin = 0, QTimer(self, interval=90)
+        self._spin.timeout.connect(self._turn_wheel)
+        waiting = QHBoxLayout()
+        waiting.addWidget(self.wheel, 0, Qt.AlignTop)
+        waiting.addWidget(self.status, 1)
+        right.addLayout(waiting)
         ask = QHBoxLayout()
         self.question = QLineEdit()
         self.question.setPlaceholderText(wording.CHAT_PLACEHOLDER)
@@ -2112,6 +2121,16 @@ class ConversationTab(QWidget):
         self.reports.setEnabled(free)
         self.b_new.setEnabled(free and bool(self.replies))
         self.b_copy.setEnabled(bool(self.replies))
+        self.wheel.setVisible(self._asking)
+        if not self._asking:
+            self._spin.stop()
+        elif not self._spin.isActive():
+            self._turn_wheel()
+            self._spin.start()
+
+    def _turn_wheel(self):
+        self._frame = (self._frame + 1) % SPIN_FRAMES
+        self.wheel.setPixmap(spinner(self._frame).pixmap(14, 14))
 
     def ask(self):
         text, ids = self.question.text().strip(), self.chosen()

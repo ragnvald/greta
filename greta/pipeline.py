@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from . import config, extract, gap, instructions, lang, lawtext, llm, pdf_text, search, wording
-from .config import DATA_DIR, load_settings
+from .config import DATA_DIR, load_settings, model_for
+from .db import note_model
 from .pdf_text import is_scanned, load_pages
 
 LOCK_PATH = DATA_DIR / "run.lock"
@@ -139,13 +140,40 @@ class Busy(RuntimeError):
     """Another analysis is running in this working folder."""
 
 
+def _process_runs(pid: int) -> bool:
+    """Is there a process with this number? True also when that cannot be told."""
+    if os.name == "posix":
+        try:
+            os.kill(pid, 0)                       # signal 0: only asks whether the process exists
+        except ProcessLookupError:
+            return False
+        except (OSError, OverflowError):
+            pass
+        return True
+    import ctypes                                  # on Windows os.kill would not ask after a process, but end it
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel.OpenProcess(0x1000, False, pid & 0xFFFFFFFF)       # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ctypes.get_last_error() != 87       # ERROR_INVALID_PARAMETER: there is no such process
+    try:
+        code = wintypes.DWORD()
+        return not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == 259     # STILL_ACTIVE
+    finally:
+        kernel.CloseHandle(handle)
+
+
 class RunLock:
     """One analysis at a time per working folder: the GUI and the command line share
     one database, and two runs writing the same tables would garble both.
 
     The lock is a small file holding the owner's process id; its timestamp is
-    refreshed after every model call. A lock that shows no sign of life for longer than any
-    model call can take is taken over; on the Mac and Linux also at once when its owner has died."""
+    refreshed after every model call. A lock whose owner has died, or that shows no sign of
+    life for longer than any model call can take, is taken over."""
 
     def __init__(self, path: Path | None = None, stale_s: float = 1500):
         self.path, self.stale_s, self.held = Path(path or LOCK_PATH), stale_s, False
@@ -161,14 +189,7 @@ class RunLock:
             pid = int(self.path.read_text().split()[0])
         except (OSError, ValueError, IndexError):
             return True                       # just created, not written yet
-        if os.name == "posix" and pid != os.getpid():
-            try:
-                os.kill(pid, 0)               # signal 0: only asks whether the process exists
-            except ProcessLookupError:
-                return False
-            except OSError:
-                pass
-        return True
+        return pid == os.getpid() or _process_runs(pid)
 
     def in_use(self) -> bool:
         """Is an analysis running in this working folder, in this program or another?"""
@@ -247,6 +268,9 @@ class Pipeline:
     def _set_state(self, doc_id, step, sig):
         self.con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)", (doc_id, step, sig))
         self.con.commit()
+
+    def _note_model(self, did, step: str, role: str) -> None:
+        note_model(self.con, did, step, role, self.s["llm"], model_for(self.s, role))
 
     def _run_calls(self, step: str, jobs: list[tuple], role: str, label: str = "", reuse: bool = True):
         """jobs: [(system, user, payload)] → yields (payload, data) as they finish."""
@@ -450,6 +474,7 @@ class Pipeline:
             if not failed:
                 self.con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)",
                                  (did, step, self._text_sig(doc, step)))
+            self._note_model(did, step, "extract")
             self.con.commit()
             msg = f"  {len(rows)} {step}" + (" — the same as before, so earlier results stand" if same and have else "")
             if rejected:
@@ -529,6 +554,7 @@ class Pipeline:
                                      (wording.UNSORTED_REASON, r["id"]))
             self.con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)",
                              (doc["id"], "scope", sig))
+            self._note_model(doc["id"], "scope", ROLE["scope"])
             self.con.commit()
             n = {k: self.con.execute("SELECT COUNT(*) FROM requirements WHERE doc_id=? AND addressee!='authority' AND scope=?",
                                      (doc["id"], k)).fetchone()[0] for k in ("esia", "general")}
@@ -577,6 +603,7 @@ class Pipeline:
                 self.con.execute("UPDATE requirements SET scope='esia' WHERE id=?", (r["id"],))
         self.con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)",
                          (doc["id"], "method", sig))
+        self._note_model(doc["id"], "method", ROLE["scope"])
         self.con.commit()
         self.log(f"Method ← {doc['title']}: {len(look)} of {len(reqs)} ask what a report must contain and are looked "
                  f"up in its text" + (f"; {wording.method_not_sorted(failed)}" if failed else "")
@@ -639,6 +666,7 @@ class Pipeline:
             if done:
                 self.con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)",
                                  (did, "facts", facts_sig(doc)))
+            self._note_model(did, "facts", ROLE["facts"])
             self.con.commit()
             if not done:
                 self.log("  facts incomplete (model output unusable) — run again to retry")
@@ -672,6 +700,7 @@ class Pipeline:
             text = str(data.get("summary") or "").strip() if isinstance(data, dict) else ""
             if text:
                 self.con.execute("INSERT OR REPLACE INTO summaries(doc_id,text) VALUES(?,?)", (did, text))
+                self._note_model(did, "summary", ROLE["summary"])
                 self._set_state(did, "summary", sig)
             else:
                 self.log("  no summary produced — run again to retry")
@@ -780,6 +809,7 @@ class Pipeline:
             if not failed:
                 self.con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)",
                                  (did, "applicability", sig))
+            self._note_model(did, "applicability", ROLE["applicability"])
             self.con.commit()
             na = self.con.execute("SELECT COUNT(*) FROM applicability WHERE eia_id=? AND applies='no'", (did,)).fetchone()[0]
             nu = self.con.execute("SELECT COUNT(*) FROM applicability WHERE eia_id=? AND applies='unclear'", (did,)).fetchone()[0]
@@ -925,6 +955,7 @@ class Pipeline:
             screened = self.state_ok(did, "applicability", self.applic_sig(did, reqs))
             if not missed and screened:
                 self.con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)", (did, "gap", sig))
+            self._note_model(did, "gap", ROLE["gap"])
             self._note_wording(did)
             self._note_laws(did, reg_ids)
             self.con.commit()

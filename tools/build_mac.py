@@ -383,6 +383,11 @@ def legal(app: Path, work: Path, ver: str) -> None:
     cert = metadata.version("certifi")
     parts = ", ".join(sorted(qt_parts(app)))
     line = "=" * 78
+    reads = "tesseract" in kegs                      # not in an app built with --no-tesseract
+    among = ("Among them are Python itself and the OCR program Tesseract\n   with its language data (English and "
+             "Norwegian: eng.traineddata and nor.traineddata of the\n   Tesseract project, "
+             "github.com/tesseract-ocr, Apache-2.0)" if reads else "Among them is Python itself")
+    shared = " Tesseract in this\n   app uses several of them." if reads else ""
     (to / "NOTICE.txt").write_text(f"""GRETA {ver} — what this app is made of, the licences, and the source code
 {line}
 
@@ -438,14 +443,11 @@ GRETA — Gap and Risk Evaluation Tool for environmental Assessments
    licence has an exception that lets an app built with it carry any licence (see its COPYING.txt).
 
    Programs and libraries, as Homebrew (brew.sh) installs them, unchanged except for the paths
-   by which they find each other. Among them are Python itself and the OCR program Tesseract
-   with its language data (English and Norwegian: eng.traineddata and nor.traineddata of the
-   Tesseract project, github.com/tesseract-ocr, Apache-2.0):
+   by which they find each other. {among}:
 {chr(10).join(rows_lib)}
 
    Pillow brings libraries of its own for pictures and packing (png, tiff, jpeg, webp, openjpeg,
-   lzma, zlib and others); their licences are part of Pillow's licence file. Tesseract in this
-   app uses several of them.
+   lzma, zlib and others); their licences are part of Pillow's licence file.{shared}
 """)
     n = sum(1 for p in to.rglob("*") if p.is_file())
     say(f"licences: {len(packages)} Python packages, {len(kegs)} programs and libraries, the three GNU texts, "

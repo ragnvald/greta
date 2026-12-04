@@ -9,6 +9,7 @@ from xml.sax.saxutils import escape
 
 from . import __version__, extract, instructions, lang, lawtext, pdf_text, wording
 from .config import GUIDANCE, REPORTS_DIR, load_settings, logo_file, model_for
+from .db import noted_model
 from .extract import PROFILE_LABELS
 from .gap import LAW_REASON_PREFIX as LAW_PREFIX
 
@@ -171,6 +172,7 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
     code = own.get("language", lang.DEFAULT)
     documents = _documents(con, dict(doc), reading, [x["id"] for x in selected], {x["law"] for x in idle},
                            lang.get(code), by)
+    roles, assumed = _model_roles(con, eia_id, [x["id"] for x in selected], settings, by if reading["ocr"] else "")
     return {"doc": dict(doc), "documents": documents, "facts": facts, "profile": profile, "coords": coords, "summary": summ["text"] if summ else "",
             "findings": findings, "n_looked": n_looked,
             "guide": guide,                 # what came of the guidelines and standards; None when none was selected
@@ -186,32 +188,57 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
             "unseen_pages": sorted(hidden), "n_unseen": sum(1 for f in every if f["unseen"]),
             "reading": reading, "scanned_laws": scanned_laws, "own_instructions": [k for k in instructions.ORDER if k in own],
             "settings": settings, "date": dt.date.today().isoformat(),
-            "models": sorted({model_for(settings, "extract"), model_for(settings, "reason"),
-                              by if reading["ocr"] else ""} - {""}),       # … and the model that read scanned pages
-            "model_roles": _model_roles(settings, by if reading["ocr"] else "")}
+            "model_roles": roles, "models_assumed": assumed}
 
 
-def _model_roles(settings: dict, reader: str) -> list[tuple[str, list[str]]]:
-    """Each model of the report with what it did: read the documents, judge, read scanned pages."""
-    roles: dict[str, list[str]] = {}
-    for role, name in (("extract", model_for(settings, "extract")), ("reason", model_for(settings, "reason")),
-                       ("ocr", reader)):
-        if name:
-            roles.setdefault(name, []).append(role)
-    return list(roles.items())
+# The steps a model does, with its role: on each law, and on the ESIA report.
+LAW_WORK = (("requirements", "extract"), ("scope", "reason"), ("method", "reason"))
+ESIA_WORK = (("commitments", "extract"), ("facts", "extract"), ("summary", "reason"), ("applicability", "reason"),
+             ("gap", "reason"))
+ROLES = ("extract", "reason", "ocr")
+
+
+def _model_roles(con, eia_id: int, law_ids: list[int], settings: dict, reader: str) -> tuple[list[tuple], bool]:
+    """The models of a report, (name, what it did, provider, address) for each, and whether any of them
+    is only assumed. The model of a step is noted as the step is done (`db.note_model`); for work done
+    without a note, by an earlier GRETA, the one chosen now is named."""
+    llm = settings["llm"]
+    now = (llm.get("provider", ""), llm.get("base_url", ""))
+    found: dict[tuple, set] = {}
+    assumed = False
+    work = [(i, *w) for i in law_ids for w in LAW_WORK] + [(eia_id, *w) for w in ESIA_WORK]
+    for doc_id, step, role in work:
+        noted = noted_model(con, doc_id, step)
+        if noted is None:
+            if not con.execute("SELECT 1 FROM step_state WHERE doc_id=? AND step=?", (doc_id, step)).fetchone():
+                continue                                   # not done
+            noted, assumed = [role, *now, model_for(settings, role)], True
+        role, provider, address, name = noted
+        found.setdefault((name, provider, address), set()).add(role)
+    if not found:                                          # nothing done yet
+        for role in ("extract", "reason"):
+            found.setdefault((model_for(settings, role), *now), set()).add(role)
+    if reader:                                             # a reading by another reader makes the report out of date
+        found.setdefault((reader, *now), set()).add("ocr")
+    models = [(name, [x for x in ROLES if x in did], provider, address)
+              for (name, provider, address), did in found.items() if name]
+    return sorted(models, key=lambda m: ROLES.index(m[1][0])), assumed
 
 
 def models_text(d: dict, details=None) -> list[str]:
     """A paragraph on each model of the report (section 7). `details` asks the service about a
-    model (llm.model_details); it is asked once per report, when the report is written."""
+    model (llm.model_details); it is asked once per report, when the report is written, and only
+    of the service chosen under Settings."""
     from urllib.parse import urlparse
     from . import llm
     s = d["settings"]["llm"]
     ask = details or llm.model_details
-    host = (urlparse(s.get("base_url") or "").hostname or "").lower()
-    local = host in ("localhost", "127.0.0.1", "::1")
-    return [wording.model_paragraph(name, roles, s.get("provider", ""), local, ask(s, name))
-            for name, roles in d["model_roles"]]
+    out = []
+    for name, roles, provider, address in d["model_roles"]:
+        local = (urlparse(address or "").hostname or "").lower() in ("localhost", "127.0.0.1", "::1")
+        here = (provider, address) == (s.get("provider", ""), s.get("base_url", ""))
+        out.append(wording.model_paragraph(name, roles, provider, local, ask(s, name) if here else None, asked=here))
+    return out
 
 
 def _documents(con, esia: dict, reading: dict, law_ids: list[int], idle: set[str], language, by: str) -> list[dict]:
@@ -416,12 +443,15 @@ def cover_intro(d: dict) -> str:
 
 
 def steps_text(d: dict) -> str:
-    """Method section: what was done, step by step."""
-    return ("Steps: (1) requirements extracted from the regulations and classified as ESIA matters, general or "
-            "conditional duties, or neither; (2) commitments, and statements that something is already in place, "
-            "extracted from the report; (3) project facts; (4) summary; (5) requirements screened for applicability, "
-            "then compared with the most similar commitments and statements in the report by an AI model; "
-            "(6) this report. Quotes are verified against the source text."
+    """Method section: what was done, step by step, numbered as on the Analysis tab."""
+    n = wording.STEP_NUMBER
+    return (f"Steps, numbered as in GRETA: ({n['law_scans']}) pages of the regulations that are only a picture of text "
+            f"read; ({n['requirements']}) requirements extracted from the regulations; ({n['scope']}) these sorted into "
+            f"ESIA matters, general or conditional duties, or neither; ({n['esia_scans']}) such pages of the report read; "
+            f"({n['commitments']}) commitments, and statements that something is already in place, extracted from the "
+            f"report; ({n['facts']}) project facts; ({n['summary']}) summary; ({n['applicability']}) requirements screened "
+            f"for applicability; ({n['gap']}) requirements compared with the most similar commitments and statements in "
+            "the report by an AI model. This report was then written. Quotes are verified against the source text."
             + (" " + wording.looked_method(d["n_looked_all"]) if d.get("n_looked_all") else ""))
 
 
@@ -524,6 +554,7 @@ def cover_blocks(d: dict) -> list[tuple[str, list[tuple[str, str]]]]:
         ("The review", [
             ("Reviewing institution", org.get("name", "")),
             ("Department", org.get("department", "")),
+            ("Country", org.get("country", "")),
             ("Reviewed by", org.get("prepared_by", "")),
             ("Date of review", d["date"]),
             ("Documents read as", lang.get(d.get("language", lang.DEFAULT)).name),
@@ -809,7 +840,7 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
                             Paragraph("<br/>".join(escape(n) for n in x["notes"]) or "—", S)] for x in d["documents"]],
                         [72, 30, 32, 36, 91])]),
               Spacer(1, 3 * mm),
-              KeepTogether([Paragraph(wording.MODELS_HEADING, H2), Paragraph(escape(wording.MODELS_INTRO), B),
+              KeepTogether([Paragraph(wording.MODELS_HEADING, H2), Paragraph(escape(wording.models_intro(d["models_assumed"])), B),
                             Spacer(1, 1 * mm)]),
               *[x for para in models_text(d) for x in (Paragraph(escape(para), B), Spacer(1, 2 * mm))],
               Paragraph(escape(wording.produced_with(__version__)), B),
@@ -1024,7 +1055,7 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
         r[0].text, r[1].text, r[2].text, r[3].text = x["title"], x["read_as"], x["pages"], x["found"]
         r[4].text = "\n".join(x["notes"]) or "—"
     doc.add_heading(wording.MODELS_HEADING, level=2)
-    doc.add_paragraph(wording.MODELS_INTRO)
+    doc.add_paragraph(wording.models_intro(d["models_assumed"]))
     for para in models_text(d):
         doc.add_paragraph(para)
     doc.add_paragraph(wording.produced_with(__version__))

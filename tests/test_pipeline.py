@@ -198,7 +198,17 @@ def test_the_report_has_a_paragraph_on_each_model_and_says_greta_desktop(env, tm
     s = {**SETTINGS, "llm": {**SETTINGS["llm"], "provider": "ollama", "base_url": "http://localhost:11434",
                              "models": {"extract": "small:8b", "reason": "big:30b", "ocr": ""}}}
     d = report.collect(con, 3, s)
-    assert d["model_roles"] == [("small:8b", ["extract"]), ("big:30b", ["reason"])]
+    # the models that did the work are named, whatever is chosen under Settings by now
+    here = ("ollama", SETTINGS["llm"]["base_url"])
+    assert d["model_roles"] == [("fake", ["extract", "reason"], *here)] and not d["models_assumed"]
+    other = report.collect(con, 3, {**s, "llm": {**s["llm"], "base_url": "http://10.0.0.5:11434"}})
+    para, = report.models_text(other, lambda llm, m: {"family": "never asked"})
+    assert para.startswith("fake ") and "did not ask" in para and "never asked" not in para
+    # work noted by no one, as an earlier GRETA left it: the models chosen now are named, and that is said
+    con.execute("DELETE FROM step_state WHERE step LIKE 'model:%'")
+    d = report.collect(con, 3, s)
+    assert [m[:2] for m in d["model_roles"]] == [("small:8b", ["extract"]), ("big:30b", ["reason"])]
+    assert d["models_assumed"] and wording.MODELS_ASSUMED in wording.models_intro(d["models_assumed"])
     asked = []
     told = {"small:8b": {"family": "qwen3", "parameter_size": "8B", "quantization_level": "Q4_K_M"}}
     paras = report.models_text(d, lambda llm, m: asked.append(m) or told.get(m))
@@ -1258,3 +1268,35 @@ def test_what_is_undetermined_is_compared_apart_and_counted_in_no_figure(env, mo
     assert "compared with the report apart" not in " ".join(report.glance_text(old))
     assert report.build_pdf(con, 3, tmp / "o.pdf").stat().st_size > 2000
     assert report.build_docx(con, 3, tmp / "o.docx").stat().st_size > 2000
+
+
+def test_a_new_wording_of_the_sorting_sorts_the_laws_again_and_does_not_read_them(env):
+    con, fake, _ = env
+    assert run(con, eias=(), laws_only=True)[0]
+    assert instructions.save("general", instructions.get("general").standard + "\nBe strict.")
+    fake.calls.clear()
+    assert run(con, eias=(), laws_only=True)[0]
+    assert {"scope", "general"} <= set(fake.calls) and "req" not in fake.calls
+
+
+def test_a_lock_left_by_a_program_that_has_ended_is_taken_over(tmp_path):
+    import subprocess
+    import sys
+    ended = subprocess.Popen([sys.executable, "-c", "pass"])
+    ended.wait()
+    running = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        path = tmp_path / "run.lock"
+        path.write_text(f"{running.pid} x")
+        assert pipeline.RunLock(path).in_use() and running.poll() is None        # asking after it does not end it
+        path.write_text(f"{ended.pid} x")
+        del ended                                                                 # Windows keeps the number while it is held
+        import gc
+        gc.collect()
+        lock = pipeline.RunLock(path)
+        assert not lock.in_use()
+        lock.acquire()
+        lock.release()
+    finally:
+        running.kill()
+        running.wait()

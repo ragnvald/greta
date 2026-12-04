@@ -163,6 +163,24 @@ def folder_fingerprint() -> tuple:
     return tuple(out)
 
 
+def note_model(con, doc_id: int, step: str, role: str, llm: dict, model: str) -> None:
+    """Which model did a step's work on a document, and where it was reached: kept with the results, so
+    that a report can name it whatever is chosen under Settings by the time it is written. Part of the
+    caller's transaction."""
+    con.execute("INSERT OR REPLACE INTO step_state(doc_id, step, sha) VALUES(?,?,?)",
+                (doc_id, "model:" + step, json.dumps([role, llm.get("provider", ""), llm.get("base_url", ""), model])))
+
+
+def noted_model(con, doc_id: int, step: str) -> list[str] | None:
+    """[role, provider, address, model] as `note_model` kept it; None when nothing usable was noted."""
+    row = con.execute("SELECT sha FROM step_state WHERE doc_id=? AND step=?", (doc_id, "model:" + step)).fetchone()
+    try:
+        noted = json.loads(row[0]) if row else None
+    except (ValueError, TypeError):
+        return None
+    return noted if isinstance(noted, list) and len(noted) == 4 and all(isinstance(x, str) for x in noted) else None
+
+
 def pending_losses(con) -> dict:
     """Documents GRETA has results for whose file is gone (and not merely renamed), or has
     been replaced by a different file: what the next scan would discard. The GUI asks

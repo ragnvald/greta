@@ -128,3 +128,9 @@ def test_a_page_of_the_pdf_is_drawn_with_the_quotation_marked(tmp_path):
     with pymupdf.open(tmp_path / "a.pdf") as again:
         assert not list(again[1].annots())                                       # the file is left as it was
 
+
+def test_what_there_is_no_room_for_is_neither_shown_nor_quoted(monkeypatch):
+    monkeypatch.setattr(chat, "BODY_CAP", 30)
+    items = {"P1": 1, "P2": 2, "L1": 3}
+    body = chat._whole_pieces([("", "counts"), ("P1", "x" * 18), ("P2", "y" * 18), ("L1", "z")], items)
+    assert body == "counts\n\n" + "x" * 18 + "\n\nz" and sorted(items) == ["L1", "P1"]
