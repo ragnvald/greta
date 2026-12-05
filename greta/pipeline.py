@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
 
-from . import config, extract, gap, instructions, lang, lawtext, llm, pdf_text, search, wording
+from . import config, contents, extract, gap, instructions, lang, lawtext, llm, pdf_text, search, wording
 from .config import DATA_DIR, load_settings, model_for
 from .db import note_model
 from .pdf_text import is_scanned, load_pages
@@ -30,9 +30,13 @@ ESIA_STEPS = ("commitments", "facts", "summary", "applicability", "gap")
 # readings are kept with the file, and doing an analysis again does not read them again.
 SCAN_STEPS = ("law_scans", "esia_scans")
 TABLE_LAW = ("law_scans", *LAW_STEPS)
-TABLE_ESIA = ("esia_scans", *ESIA_STEPS)
+# Last comes a step that takes no part in the analysis, and only when the user has asked for it
+# (Settings): the count of tables, maps, photographs and figures. Like the readings of scanned
+# pages, its answers are kept with the file.
+COUNT_STEP = "contents"
+TABLE_ESIA = ("esia_scans", *ESIA_STEPS, COUNT_STEP)
 TABLE_STEPS = (*TABLE_LAW, *TABLE_ESIA)
-STEP_LABELS = {step: wording.step_label(step) for step in TABLE_STEPS}     # "1. …" to "9. …"
+STEP_LABELS = {step: wording.step_label(step) for step in TABLE_STEPS}     # "1. …" to "10. …"
 TESSERACT_PAGE_SECONDS = 0.5   # a scanned page for the text recognition program, four at a time (a guess)
 ROLE = {"scope": "reason", "requirements": "extract", "commitments": "extract", "facts": "extract",
         "summary": "reason", "applicability": "reason", "gap": "reason"}
@@ -391,6 +395,36 @@ class Pipeline:
                 self.log("WARNING: " + wording.poor_reading(doc["title"], r))
             if res.get("failed"):
                 self.log(f"  {res['failed']} scanned pages could not be processed — run again to retry")
+
+    def step_contents(self, eia_ids) -> None:
+        """Count what is on every page of each ESIA report, where that has been asked for. A model
+        that does not see pictures costs the counts and nothing else: the analysis is done."""
+        if not self.s.get("report", {}).get("count_contents"):
+            return
+        model, can = model_for(self.s, "extract"), None
+        for doc in self._usable_docs(eia_ids):
+            self._check()
+            _n, todo = contents.waiting(doc["relpath"], doc["sha"], self.s)
+            if not todo:
+                continue
+            if can is None:
+                try:
+                    can = contents.sees(self.s)
+                except llm.LLMError as e:
+                    self.log("WARNING: " + wording.count_failed(model, str(e)))
+                    return
+            if not can:
+                self.log("WARNING: " + wording.count_blind(model))
+                return
+
+            def tick(done, total, title=doc["title"]):
+                if self._lock:
+                    self._lock.touch()
+                self.progress(COUNT_STEP, done, total, title[:60])
+            res = contents.count(doc["relpath"], doc["sha"], self.s, self.cancel.is_set, self.workers, tick)
+            self._check()
+            _model, pages = contents.kept(doc["sha"], self.s)
+            self.log(wording.count_log(doc["title"], contents.totals(pages), res["failed"]))
 
     def _label(self, doc, i, n) -> str:
         i, n = self._of or (i, n)
@@ -1164,7 +1198,7 @@ class Pipeline:
                 self.log(f"Analysing the ESIAs — {wording.n_esias(len(eia_ids))} against {wording.n_laws(len(laws))}.")
                 for fn in (lambda: self.read_scans(eia_ids, "esia_scans"), lambda: self.step_commitments(eia_ids), lambda: self.step_facts(eia_ids),
                            lambda: self.step_summary(eia_ids), lambda: self.step_applicability(reg_ids, eia_ids),
-                           lambda: self.step_gap(reg_ids, eia_ids)):
+                           lambda: self.step_gap(reg_ids, eia_ids), lambda: self.step_contents(eia_ids)):
                     self._check()
                     fn()
             self.log("COMPLETED: Laws prepared — they are ready for any ESIA." if laws_only else "COMPLETED: Analysis")
@@ -1422,6 +1456,7 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
             out.append(doc)
         return out
 
+    counting = bool(settings.get("report", {}).get("count_contents"))
     regs, eias = usable(reg_ids, "law_scans"), usable(eia_ids, "esia_scans")
     est.laws_total, est.esias_total = len(regs), len(eias)
     est.laws_ready = 0 if redo_laws else sum(1 for d in regs if p.law_status(d) == "ready")
@@ -1495,12 +1530,15 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
             S["applicability"].chars += n * 5000 + again * 9000
             S["applicability"].approx = True
         est.esias_todo += 1
+        uncounted = bool(counting and contents.waiting(doc["relpath"], doc["sha"], settings)[1])
+        current = False
         if app_done and com_done:
             todo, _cms, sig = p.gap_inputs(did, reqs)
             compared = p.state_ok(did, "gap", sig)
             S["gap"].done += compared
-            if compared and not redo_esias:
-                est.esias_todo -= 1          # everything is done and current for this ESIA
+            current = compared and not redo_esias
+            if current:
+                est.esias_todo -= not uncounted          # everything is done and current for this ESIA
                 continue
             looked = sum(1 for r in todo if r["method"] == search.REPORT)
             compared_with = len(todo) - looked
@@ -1518,9 +1556,23 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
         S["gap"].chars += n * 6000 + m * 13500 + c * 2800
         S["gap"].approx = True
 
+    if counting:
+        e = S[COUNT_STEP]
+        e.of = len(eias)
+        pages: dict = {}
+        for doc in eias:
+            _n, todo = contents.waiting(doc["relpath"], doc["sha"], settings)
+            e.calls += len(todo)
+            e.done += not todo
+            for kind, n in contents.totals(contents.kept(doc["sha"], settings)[1]).items():
+                pages[kind] = pages.get(kind, 0) + n
+        e.found = pages
+        e.seconds = e.calls * llm.seconds_per_page_look(settings) / p.workers
     for s in TABLE_STEPS:
         e = S[s]
-        if s not in SCAN_STEPS:
+        if s == COUNT_STEP and not counting:         # not asked for: no line in the table
+            continue
+        if s not in SCAN_STEPS and s != COUNT_STEP:
             e.seconds = e.chars / 1000 * rates[ROLE[s]][0] / p.workers
         est.steps.append(e)
     return est

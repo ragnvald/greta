@@ -2454,6 +2454,11 @@ class SettingsTab(QWidget):
         self.pdf_each.setToolTip(wording.PDF_EACH_TIP)
         self.pdf_each.setChecked(s["report"]["pdf_after_run"])
         f2.addRow("PDF", self.pdf_each)
+        self.count_contents = QCheckBox(wording.COUNT_CONTENTS)
+        self.count_contents.setToolTip(wording.COUNT_CONTENTS_TIP)
+        self.count_contents.setChecked(s["report"]["count_contents"])
+        f2.addRow(self.count_contents)
+        f2.addRow(Wrapped(wording.COUNT_CONTENTS_TIP, objectName="caption"))
         # Side by side, as the model and its instructions above: a few short fields do not need
         # the whole width of the page.
         pair = QHBoxLayout()
@@ -2627,6 +2632,7 @@ class SettingsTab(QWidget):
                         country=self.org_country.text().strip(), prepared_by=self.prepared_by.text().strip(),
                         report_footer=self.footer.text().strip())       # the logo is kept when it is chosen
         s["report"]["pdf_after_run"] = self.pdf_each.isChecked()
+        s["report"]["count_contents"] = self.count_contents.isChecked()
         s["report"]["finding_order"] = self.finding_order.currentData()
         return s
 

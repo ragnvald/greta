@@ -67,6 +67,7 @@ the laws, the “Riverbend Solar Farm”, the companies and the findings are inv
 <tr><td>8. Applicability filter</td><td>Decides, from those project characteristics, which requirements this project triggers (a hotel on public water does not trigger the rules on water licences). What it sets aside is looked at once more against the report's own words: where the report shows that the project has what the requirement is about, it is compared after all, apart from the others.</td></tr>
 <tr><td>9. Gap analysis</td><td>Each requirement that applies is checked and marked <b>covered</b>, <b>partial</b> or <b>missing</b>. So is one for
 which it could not be decided whether it applies; its finding is kept apart and counted in no figure. A duty to do something is compared with the most relevant commitments and statements. A requirement about what the report must <b>contain</b> (that something is described, mapped or assessed) is <a href="#content">looked up in the report's own text</a>.</td></tr>
+<tr><td>10. Tables, maps and pictures</td><td>Only when you have asked for it under Settings (see <a href="#counting">Tables, maps and pictures</a>): a model that can read pictures counts what is on every page of each ESIA report. It takes no part in the analysis.</td></tr>
 <tr><td>Report</td><td>Produces a PDF (and, on request, a Word file) with the findings and their sources.</td></tr>
 </table>
 <p><b>Preparation is general; analysis is per project.</b> Reading a law does not depend on any ESIA. It is the
@@ -148,7 +149,8 @@ anew. To use a new model on finished work, choose <b>Read or analyse again</b> o
 then the ESIAs. A report names the models that did the work, also after you have changed to another.</p>
 <p class="note"><b>Confidential documents — what leaves your computer.</b> With a hosted service, or a model on
 another computer, this is sent there: the text of the laws and the ESIA reports during a run; a picture of each
-scanned page, if a model reads them; and on the Conversation tab your questions with passages, requirements and
+scanned page, if a model reads them; a picture of every page of the ESIA reports, if their
+tables, maps and pictures are counted; and on the Conversation tab your questions with passages, requirements and
 findings, and with a search model the whole text of the ticked reports. A hosted service may keep what it is sent:
 read its terms. With models on your own computer none of this leaves it. Where the working folder lies matters too:
 see <a href="#files">Where GRETA keeps its files</a>.</p>
@@ -246,6 +248,24 @@ goes along when the working folder is moved to another computer. <b>Remove logo<
 through to the end, it saves a PDF in the <i>reports</i> folder for each ticked ESIA with findings. A run that is
 stopped, or ends on an error, writes none. Without the tick the findings are on the Results tab, and the
 report can be written from there, as PDF or Word.</p>
+<a name="counting"></a>
+<p><b>Count tables, maps and pictures in the ESIA reports</b> is not ticked from the start. With the tick, a run ends
+by showing a model a picture of every page of each ticked ESIA report and asking how many tables, maps, photographs
+and figures (charts, diagrams and drawings) are on it. The report then has a table of the counts, under <b>The
+documents read</b>. They describe the form of the assessment; they change no finding and say nothing of its quality.</p>
+<ul>
+<li>The model asked is the one that reads the documents, and it must be able to read pictures. One that cannot is
+shown a test picture, fails it, and nothing is counted; the log says so, and the rest of the run is as it would have
+been.</li>
+<li>It is one question for every page, and so takes time, and costs money with a paid service. The estimate on the
+Analysis tab shows it as step 10. On one computer with a model of 36 billion parameters it took about three seconds
+a page.</li>
+<li>The pictures of the pages go to the address under Settings, as the text does.</li>
+<li>A page is asked about once, and the answer is kept with the file. Analysing a report again does not count it
+again; another model for reading the documents does.</li>
+<li>A table that runs over several pages counts on each of them, and forms and lists in annexes count as tables. How
+far the counting has been tried is said in the report, beside the counts.</li>
+</ul>
 <a name="order"></a>
 <p><b>Order of findings</b> decides how the findings follow each other in the report and on the Results tab. They are
 always taken by status first: missing, then partial, then covered. Within each status:</p>
@@ -462,7 +482,8 @@ them. While a part is open, the line under the table says in words what each but
 <p>Each part begins with a step of its own for <b>reading scanned pages</b> (steps 1 and 4): how many pages that are
 only a picture of text have been read, how many are waiting and how long they are expected to take. When a model reads
 them, the table counts its requests, two for every page; when Tesseract does, it counts pages. A document without
-scanned pages has nothing to do in this step.</p>
+scanned pages has nothing to do in this step. A last step, <b>Tables, maps and pictures</b> (step 10), is in the table
+only when the count is ticked under Settings.</p>
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>Column</th><th>Meaning</th></tr>
 <tr><td>Done so far</td><td>For how many of the ticked laws or ESIA reports the step is finished, and what it gave:
@@ -775,7 +796,9 @@ are the warnings the Analysis tab gives before a run, so that the reader of the 
 Also <b>what was read of the ESIA</b>: how many pages are typed, which scanned pages were read and by what (text
 recognition, or a model), and which pages could not be read and must be checked by hand. If such pages exist, or a
 model read scanned pages, “Result at a glance” says so too. Laws whose
-text was produced by text recognition when they were scanned are named, because quotes from them can contain a misread letter.</td></tr>
+text was produced by text recognition when they were scanned are named, because quotes from them can contain a misread letter.
+Where the pages have been counted, a table, <b>What is on the pages of the ESIA report</b>, gives the number of
+tables, maps, photographs and figures and on how many pages they stand.</td></tr>
 </table>
 
 <a name="reading"></a>

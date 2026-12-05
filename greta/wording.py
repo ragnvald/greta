@@ -94,11 +94,12 @@ def selection_line(laws: int, ready: int, esias: int, unreadable: int = 0) -> st
 # This is the one place that holds the numbers; the table, the log and the instructions take them
 # from here. (They were 1, 1b, 2, 3, 4, 5a and 5b, in the order the steps were thought of.)
 STEP_NUMBER = {"law_scans": 1, "requirements": 2, "scope": 3, "esia_scans": 4, "commitments": 5, "facts": 6, "summary": 7,
-               "applicability": 8, "gap": 9}
+               "applicability": 8, "gap": 9, "contents": 10}
 STEP_NAME = {"law_scans": "Reading scanned pages", "esia_scans": "Reading scanned pages",
              "requirements": "Requirements from regulations", "scope": "Which requirements an ESIA must answer",
              "commitments": "Commitments from ESIA", "facts": "Project facts", "summary": "Project summary",
-             "applicability": "Applicability filter", "gap": "Gap analysis"}
+             "applicability": "Applicability filter", "gap": "Gap analysis",
+             "contents": "Tables, maps and pictures"}
 
 
 def step_label(step: str) -> str:
@@ -169,7 +170,12 @@ def step_done(step: str, done: int, of: int, found: dict | None = None) -> tuple
     if step in _SCAN_STEPS:
         return _scans_done(head, done, of, f)
     parts, tip = [], []
-    if step == "requirements" and f.get("n"):
+    if step == "contents":
+        if f.get("counted"):
+            parts = [counts_of(f)]
+        tip = [f"What a model that reads pictures counted on the pages of the ESIA reports"
+               f"{f' ({_counted(f[chr(99) + "ounted"], "page")} so far)' if False else ''}. It takes no part in the analysis."]
+    elif step == "requirements" and f.get("n"):
         parts = [_counted(f["n"], "requirement")]
         tip = ["Everything the ticked laws require of somebody, each with its place in the law."]
     elif step == "scope" and f.get("n"):
@@ -491,6 +497,56 @@ LAWS_AGAIN_TIP = "Reads the ticked laws from the start, and stops there. You are
 ESIAS_AGAIN_TIP = ("Does every step for the ticked ESIA reports again. The laws are not read again. You are asked to "
                    "confirm first.")
 REPORT_BOX = "The report (your organisation, and the PDF)"       # the box on Settings
+COUNT_CONTENTS = "Count tables, maps and pictures in the ESIA reports"
+COUNT_CONTENTS_TIP = ("The model that reads the documents is shown a picture of every page, one question a page, after the "
+                      "analysis. It must be a model that can read pictures. The pictures go where the text goes: to the "
+                      "address under Settings. The counts are printed in the report and change no finding.")
+
+
+def counts_of(t: dict) -> str:
+    """'492 tables, 40 maps, 39 photographs, 25 figures'"""
+    return ", ".join(_counted(t.get(k, 0), word) for k, word in
+                     (("tables", "table"), ("maps", "map"), ("photos", "photograph"), ("figures", "figure")))
+
+
+def count_blind(model: str) -> str:
+    return (f"Tables, maps and pictures were not counted: the model {model} did not read the test picture. Choose a "
+            f"model that can read pictures for reading the documents, or turn the count off under Settings.")
+
+
+def count_failed(model: str, error: str) -> str:
+    return f"Tables, maps and pictures were not counted: the model {model} could not be asked about a picture. {error}"
+
+
+def count_log(title: str, t: dict, failed: int) -> str:
+    text = f"Page contents ← {title}: {counts_of(t)}, on {_counted(t.get('counted', 0), 'page')}"
+    return text + (f"; {_counted(failed, 'page')} could not be counted — run again to retry" if failed else "")
+
+
+CONTENTS_HEADING = "What is on the pages of the ESIA report"
+CONTENTS_COLUMNS = ("", "Number", "On pages")
+CONTENTS_ROWS = (("tables", "Tables"), ("maps", "Maps"), ("photos", "Photographs"),
+                 ("figures", "Figures: charts, diagrams and drawings"))
+
+
+def contents_intro(model: str, counted: int, pages: int) -> str:
+    whole = f"all {num(pages)} pages" if counted == pages else f"{num(counted)} of its {num(pages)} pages"
+    return (f"The model {model} was shown a picture of {whole} and asked what is on each. The counts describe the form "
+            f"of the report. They take no part in the findings and say nothing of its quality.")
+
+
+CONTENTS_LIMITS = ("A table that runs over several pages counts on each of them, and forms and lists in annexes count as "
+                   "tables. How far this has been tried: on 64 pages of three scanned impact assessments for hydropower "
+                   "projects, labelled beforehand by one reader (an AI assistant), one model's counts of tables, maps, "
+                   "photographs and figures agreed on 63. On 22 pages of three made-up reports that are not scanned, the "
+                   "tables on each page were those the files' own layout shows; they hold no maps or pictures. It has "
+                   "not been measured with other models or on other kinds of report.")
+
+
+def page_share(on: int, counted: int) -> str:
+    return f"{num(on)} ({round(100 * on / counted)} %)" if counted else "—"
+
+
 PDF_EACH = "Write a PDF report for each ESIA when it has been analysed"
 PDF_EACH_TIP = ("When an ESIA has been analysed, its report is written as a PDF in the reports folder. Without the tick "
                 "you can still write the report from the Results tab.")

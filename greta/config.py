@@ -112,7 +112,9 @@ DEFAULTS = {
     # Whether a run writes each ESIA's report as a PDF when the ESIA has been analysed. Without
     # it the findings are on the Results tab, and the report is written from there.
     # `finding_order`: how the findings of one status follow each other, one of `FINDING_ORDERS`.
-    "report": {"pdf_after_run": True, "finding_order": "severity"},
+    # `count_contents`: whether a run asks a model that reads pictures how many tables, maps,
+    # photographs and figures every page of each ESIA report holds (`greta/contents.py`).
+    "report": {"pdf_after_run": True, "finding_order": "severity", "count_contents": False},
 }
 
 # By severity, grouped by law, by the page of the ESIA report that is quoted, grouped by topic.
@@ -160,8 +162,9 @@ def _sanitise(s: dict) -> dict:
             llm[k] = d["llm"][k]
     for k in d["org"]:
         org[k] = str(org.get(k) or "")
-    if not isinstance(s["report"].get("pdf_after_run"), bool):
-        s["report"]["pdf_after_run"] = d["report"]["pdf_after_run"]
+    for k in ("pdf_after_run", "count_contents"):
+        if not isinstance(s["report"].get(k), bool):
+            s["report"][k] = d["report"][k]
     if s["report"].get("finding_order") not in FINDING_ORDERS:
         s["report"]["finding_order"] = d["report"]["finding_order"]
     if s["documents"].get("language") not in lang.ALL:

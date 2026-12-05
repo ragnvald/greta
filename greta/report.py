@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from . import __version__, extract, instructions, lang, lawtext, pdf_text, wording
+from . import __version__, contents, extract, instructions, lang, lawtext, pdf_text, wording
 from .config import FINDING_ORDERS, GUIDANCE, REPORTS_DIR, load_settings, logo_file, model_for
 from .db import noted_model
 from .extract import PROFILE_LABELS
@@ -206,7 +206,7 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
     documents = _documents(con, dict(doc), reading, [x["id"] for x in selected], {x["law"] for x in idle},
                            lang.get(code), by)
     roles, assumed = _model_roles(con, eia_id, [x["id"] for x in selected], settings, by if reading["ocr"] else "")
-    return {"doc": dict(doc), "documents": documents, "facts": facts, "profile": profile, "coords": coords, "summary": summ["text"] if summ else "",
+    return {"doc": dict(doc), "documents": documents, "contents": _contents(dict(doc), reading, settings), "facts": facts, "profile": profile, "coords": coords, "summary": summ["text"] if summ else "",
             "findings": findings, "n_looked": n_looked,
             "guide": guide,                 # what came of the guidelines and standards; None when none was selected
             "n_looked_all": sum(1 for f in every if f["method"] == "report"), "n_compared_all": len(every),
@@ -273,6 +273,18 @@ def models_text(d: dict, details=None) -> list[str]:
         here = (provider, address) == (s.get("provider", ""), s.get("base_url", ""))
         out.append(wording.model_paragraph(name, roles, provider, local, ask(s, name) if here else None, asked=here))
     return out
+
+
+def _contents(esia: dict, reading: dict, settings: dict) -> dict | None:
+    """What a model counted on the pages of the ESIA report (`contents`); None when none were."""
+    model, pages = contents.kept(esia["sha"], settings)
+    t = contents.totals(pages)
+    return {"model": model, "pages": reading["pages"], **t} if t["counted"] else None
+
+
+def _contents_rows(c: dict) -> list[list[str]]:
+    return [[label, wording.num(c[kind]), wording.page_share(c[f"{kind}_pages"], c["counted"])]
+            for kind, label in wording.CONTENTS_ROWS]
 
 
 def _documents(con, esia: dict, reading: dict, law_ids: list[int], idle: set[str], language, by: str) -> list[dict]:
@@ -891,6 +903,13 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
                         + [[P(x["title"], S), P(x["read_as"], S), P(x["pages"], S), P(x["found"], S),
                             Paragraph("<br/>".join(escape(n) for n in x["notes"]) or "—", S)] for x in d["documents"]],
                         [72, 30, 32, 36, 91])]),
+              *([Spacer(1, 3 * mm), KeepTogether([
+                    Paragraph(wording.CONTENTS_HEADING, H2),
+                    Paragraph(escape(wording.contents_intro(d["contents"]["model"], d["contents"]["counted"],
+                                                            d["contents"]["pages"])), B), Spacer(1, 1 * mm),
+                    table([[P(h, Sb) for h in wording.CONTENTS_COLUMNS]]
+                          + [[P(v, S) for v in row] for row in _contents_rows(d["contents"])], [181, 40, 40]),
+                    Spacer(1, 1 * mm), Paragraph(escape(wording.CONTENTS_LIMITS), B)])] if d["contents"] else []),
               Spacer(1, 3 * mm),
               KeepTogether([Paragraph(wording.MODELS_HEADING, H2), Paragraph(escape(wording.models_intro(d["models_assumed"])), B),
                             Spacer(1, 1 * mm)]),
@@ -1130,6 +1149,17 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
         r = t.add_row().cells
         r[0].text, r[1].text, r[2].text, r[3].text = x["title"], x["read_as"], x["pages"], x["found"]
         r[4].text = "\n".join(x["notes"]) or "—"
+    if d["contents"]:
+        c = d["contents"]
+        doc.add_heading(wording.CONTENTS_HEADING, 2)
+        doc.add_paragraph(wording.contents_intro(c["model"], c["counted"], c["pages"]))
+        t = doc.add_table(rows=1, cols=len(wording.CONTENTS_COLUMNS))
+        t.style = "Light Grid"
+        for row, values in zip([t.rows[0], *[t.add_row() for _ in wording.CONTENTS_ROWS]],
+                               [wording.CONTENTS_COLUMNS, *_contents_rows(c)]):
+            for cell, value in zip(row.cells, values):
+                cell.text = value
+        doc.add_paragraph(wording.CONTENTS_LIMITS)
     doc.add_heading(wording.MODELS_HEADING, level=2)
     doc.add_paragraph(wording.models_intro(d["models_assumed"]))
     for para in models_text(d):

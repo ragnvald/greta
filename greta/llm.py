@@ -221,7 +221,7 @@ def _post_anthropic(client: httpx.Client, base: str, headers: dict, body: dict) 
 
 def _complete(settings: dict, role: str, system: str, user: str, max_tokens: int,
               image: bytes | None = None, as_json: bool = True, info: dict | None = None) -> str:
-    """One question, one answer. `image` (a PNG) goes with the question to a model that can
+    """One question, one answer. With no `system` the question goes alone. `image` (a PNG) goes with the question to a model that can
     read pictures; `as_json=False` asks for plain text. `info["cut"]` is set when the model
     was stopped at `max_tokens`, or declined, instead of finishing."""
     info = info if info is not None else {}
@@ -236,7 +236,7 @@ def _complete(settings: dict, role: str, system: str, user: str, max_tokens: int
         if llm["provider"] == "ollama":
             ask = {"role": "user", "content": user, **({"images": [b64]} if image else {})}
             body = {"model": model, "stream": False, "think": False, **({"format": "json"} if as_json else {}),
-                    "messages": [{"role": "system", "content": system}, ask],
+                    "messages": [*([{"role": "system", "content": system}] if system else []), ask],
                     "options": {"temperature": 0, "num_ctx": 12288, "num_predict": max_tokens}}
             try:
                 data = _post(client, f"{base}/api/chat", h, body)
@@ -252,7 +252,7 @@ def _complete(settings: dict, role: str, system: str, user: str, max_tokens: int
             content = ([{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b64}},
                         {"type": "text", "text": user}] if image else user)
             body = {"model": model, "max_tokens": max_tokens, "temperature": 0,
-                    "system": system, "messages": [{"role": "user", "content": content}]}
+                    **({"system": system} if system else {}), "messages": [{"role": "user", "content": content}]}
             data = _post_anthropic(client, base, h, body)
             info["cut"] = data.get("stop_reason") in ("max_tokens", "refusal")
             blocks = data.get("content")
@@ -261,7 +261,7 @@ def _complete(settings: dict, role: str, system: str, user: str, max_tokens: int
                     {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}] if image else user)
         body = {"model": model, "temperature": 0, "max_tokens": max_tokens,
                 **({"response_format": {"type": "json_object"}} if as_json else {}),
-                "messages": [{"role": "system", "content": system},
+                "messages": [*([{"role": "system", "content": system}] if system else []),
                              {"role": "user", "content": content}]}
         try:
             data = _post(client, f"{base}/chat/completions", h, body)
@@ -402,6 +402,29 @@ def read_picture(png: bytes, *, settings: dict | None = None, max_tokens: int = 
     _record(settings, "ocr", 0, time.time() - t0, kind="picture")
     info["raw"] = raw
     return plain(raw)
+
+
+def look_json(role: str, question: str, png: bytes, *, settings: dict, max_tokens: int = 300) -> Any | None:
+    """A question about a picture, answered in JSON (None: the answer cannot be used). Not
+    stored here: the caller keeps the answers with the document. Raises LLMError."""
+    t0 = time.time()
+    try:
+        raw = _complete(settings, role, "", question, max_tokens, image=png)
+    except httpx.HTTPError as e:
+        raise LLMError(f"Connection problem: {e}") from e
+    _record(settings, role, 0, time.time() - t0, kind="page")
+    return parse_json(raw)
+
+
+def seconds_per_page_look(settings: dict, role: str = "extract") -> float:
+    """Seconds one such question takes the model: measured, or a rough default."""
+    try:
+        e = json.loads(STATS_PATH.read_text(encoding="utf-8")).get(f"{settings['llm']['provider']}|{model_for(settings, role)}|page")
+        if e and e["calls"] >= 3 and e["secs"] > 0:
+            return e["secs"] / e["calls"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError):
+        pass
+    return 4.0 if settings["llm"]["provider"] != "ollama" else 6.0
 
 
 def sees_pictures(llm: dict, model: str) -> bool | None:

@@ -92,6 +92,27 @@ def _text_dir(create: bool = False) -> Path:
     return d
 
 
+text_dir = _text_dir             # where what is read or said of a file is kept (`contents` uses it)
+
+
+def page_pictures(relpath: str, numbers: list[int], px: int) -> list[bytes | None]:
+    """A colour picture (PNG) of each of these pages, `px` on its longest side; None for a page
+    that cannot be drawn."""
+    out: list[bytes | None] = []
+    try:
+        with _PDF_LOCK, fitz.open(ROOT / relpath) as pdf:      # drawing pages is not thread-safe: one at a time
+            for n in numbers:
+                try:
+                    page = pdf[n - 1]
+                    zoom = px / max(page.rect.width, page.rect.height, 1)
+                    out.append(page.get_pixmap(matrix=fitz.Matrix(zoom, zoom)).tobytes("png"))
+                except Exception:
+                    out.append(None)
+    except Exception:
+        pass
+    return out + [None] * (len(numbers) - len(out))
+
+
 def _cache_file(sha: str) -> Path:
     return _text_dir() / f"{sha}.v3.json"       # v3: the pages, and what kind of page each one is
 

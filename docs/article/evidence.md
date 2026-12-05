@@ -30,6 +30,7 @@ changed since some of them were taken, so every number is counted again on the r
 | C14 | Looking a requirement about content up in the report's own text finds what is there | On four Norwegian licence applications for small hydropower and twenty requirements, comparing with commitments reported 49 % of the matters that were there as missing; the first version of the search 10 % (design and answer key fixed beforehand). As built into the program it gave 16 %, and 7 % after three faults found on the same applications were corrected | Measured, small sample, one judge who was not a reviewer | E8 |
 | C15 | A law quoted in a report is not taken as evidence | A word-for-word check against the laws added to GRETA (`lawtext`), with tests. Before it, in one stored analysis, 3 of about 1 700 extracted statements were a law's own words, and 8 findings rested on them alone, 6 of them as covered. A law that has not been added, or is retold, is not recognised | Checked for quotations of added laws | Count how often other quotations of law pass (E1) |
 | C16 | What a guideline or a standard asks for is found, and is kept apart from what the law requires | Read as a law, a guideline of 22 pages on impact assessment had half its text shown to the model; marked as a guideline it is read whole, with an instruction of its own. Tried on that guideline and on a lender's standard of nine pages, against three made-up reports, by the maker alone, with one model. On two pieces of the guideline not looked at while the instruction was worded, all 18 clear provisions for the project were taken and none that asked nothing. The first wording had taken explanations for provisions (about half of what it took from two pieces) and restated "should" as "must". Of 56 findings read against one report, 41 were as the maker would judge; most of the others were "missing" where the report holds the matter in descriptive text, or "partial" where every sub-clause was demanded. The model is asked about laws and guidelines apart: with the two documents added, none of 116 requirements of the laws differed in any respect, in each of the three reports | Tried, not measured | E1 and E2 with such documents among the sample |
+| C17 | A model that reads pictures can count the tables, maps, photographs and figures on the pages of a scanned report | On 64 pages of three scanned assessments for hydropower projects the counts agreed with labels set beforehand on 63 (E9) | Measured, small sample, one reader who was not a reviewer | E9 |
 
 Read as a whole: what GRETA shows can be traced (C1–C4), and that part is solid. Whether what it shows is complete
 and right (C5–C11) is seen in places and measured almost nowhere.
@@ -109,6 +110,25 @@ are spread over more matters.
 The applications are public documents, published by the Norwegian Water Resources and Energy Directorate. They were
 used to build and try the search. No case was handled with the program, and no finding about a single application is
 reported: the article gives counts only.
+
+### E9. Can the pages be counted by what is on them?
+
+Done once, 5 December 2026, with one model of 36 billion parameters on the author's computer, on three scanned
+impact assessments for hydropower projects. Each page was shown to the model as a picture, and it was
+asked for the kind of page and the number of tables, maps, photographs and figures. The labels were set before the
+model's answers were read, by the AI assistant used to build the program; no other person has checked them. First
+sample, 40 pages drawn at random: the kind of page and all counts agreed on 40 (26 tables on 17 pages, 3 maps; no
+photograph or figure was drawn). Second sample, 24 pages chosen as likely to hold photographs and figures or hard
+to read: counts agreed on 23, the kind of page on 23 (photographs 4 of 4, figures 8 of 8, maps 4 of 4, and one
+title block of a drawing counted as a table). On two pages a plan drawing was accepted as map or figure, and on a
+few pages either of two kinds was accepted. After all pages of the three had been counted, the 18 pages said to hold
+photographs were looked at and their counts agreed; photographs missed on other pages were not looked for. About
+2.6 seconds a page. Built into the program, with the question sent as it was measured, the same 64 pages gave the
+same figures: counts on 63, the kind of page on 63. A first version that sent the question as an instruction with a
+second message beside it gave 62 and 60. On the three made-up reports of the demonstration (22 pages, not scanned)
+the tables counted on each page were those a program finds in the files' own layout.
+
+Needed: reports that are not scanned, other sectors, other models, and labels by a second reader.
 
 **Order.** E3, E4, E5 and E7 can be done now, by the author alone. E1 and E2 need the two reviewers and are the
 core of the article. E6 needs an institution.

@@ -1195,7 +1195,7 @@ def test_the_instructions_tab_says_whose_words_are_in_force():
     assert w.instruction_where("gap") == "Analysing an ESIA · step 9"
     # the steps are numbered 1 to 9 in the order they are done, and one place holds the numbers
     from greta import pipeline
-    assert [w.STEP_NUMBER[s] for s in pipeline.TABLE_STEPS] == list(range(1, 10)) and set(w.STEP_NAME) == set(pipeline.TABLE_STEPS)
+    assert [w.STEP_NUMBER[s] for s in pipeline.TABLE_STEPS] == list(range(1, 11)) and set(w.STEP_NAME) == set(pipeline.TABLE_STEPS)
     assert pipeline.STEP_LABELS["scope"] == "3. Which requirements an ESIA must answer" == w.step_label("scope")
     assert pipeline.STEP_LABELS["gap"] == "9. Gap analysis" and pipeline.STEP_LABELS["esia_scans"] == "4. Reading scanned pages"
     assert pipeline.STEP_LABELS["law_scans"] == "1. Reading scanned pages"

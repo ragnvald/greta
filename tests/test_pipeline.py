@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from greta import config, db, extract, gap, instructions, lawtext, llm, pdf_text, pipeline, report, wording
+from greta import config, contents, db, extract, gap, instructions, lawtext, llm, pdf_text, pipeline, report, wording
 
 FILLER = ("This part describes the background of the instrument and the institutions it concerns. "
           "It has no operative content and is included for completeness of the text only. ") * 3
@@ -284,7 +284,7 @@ def test_the_table_says_what_is_done_also_when_nothing_is_left(env):
         return {s.step: s for s in pipeline.estimate(con, list(regs), list(eias), SETTINGS).steps}
 
     before = steps()
-    assert list(before) == list(pipeline.TABLE_STEPS) and before["requirements"].calls > 0
+    assert list(before) == [s for s in pipeline.TABLE_STEPS if s != pipeline.COUNT_STEP] and before["requirements"].calls > 0
     assert all(s.done == 0 for k, s in before.items() if k in pipeline.STEPS)
     assert all(before[k].calls == 0 and before[k].done == before[k].of for k in pipeline.SCAN_STEPS)     # nothing scanned here
     assert (before["requirements"].of, before["gap"].of) == (2, 1) and not before["requirements"].found["n"]
@@ -1356,3 +1356,86 @@ def test_a_second_look_without_a_quote_of_the_report_leaves_the_requirement_set_
     assert search.parse_aside({"concerns": "yes", "quote": said}, hit) == {"concerns": True, "quote": said, "page": 1}
     assert search.parse_aside({"concerns": "no", "quote": said}, hit)["concerns"] is False
     assert search.parse_aside({"concerns": "perhaps"}, hit) is None and search.parse_aside([], hit) is None
+
+
+def _a_page_counter(monkeypatch, answers=None, sees=True):
+    """A model that reads pictures: two tables and a photograph on the first page, text elsewhere."""
+    asked = []
+
+    def look(role, question, png, *, settings, max_tokens=300):
+        asked.append(png)
+        if answers is not None:
+            return answers(png)
+        first = png.endswith(b"1")
+        return {"main": "table" if first else "text", "tables": 2 if first else 0, "maps": 0,
+                "photos": 1 if first else 0, "figures": 0}
+    monkeypatch.setattr(llm, "look_json", look)
+    monkeypatch.setattr(contents, "sees", lambda settings: sees)
+    monkeypatch.setattr(pdf_text, "page_pictures", lambda relpath, numbers, px: [f"{relpath} {n}".encode() for n in numbers])
+    return asked
+
+
+def _counting():
+    s = copy.deepcopy(SETTINGS)
+    s["report"]["count_contents"] = True
+    return s
+
+
+def test_the_pages_are_counted_only_when_asked_and_once(env, monkeypatch):
+    con, _fake, tmp = env
+    monkeypatch.setattr(pdf_text, "text_dir", lambda create=False: tmp)
+    monkeypatch.setitem(PAGES, "shaE", ESIA + ["A second page of the report."])
+    asked = _a_page_counter(monkeypatch)
+    assert run(con)[0] and asked == []                                     # not asked for: no question
+    assert "contents" not in [s.step for s in pipeline.estimate(con, [1, 2], [3], SETTINGS).steps]
+    assert report.collect(con, 3, SETTINGS)["contents"] is None
+
+    est = pipeline.estimate(con, [1, 2], [3], _counting())                 # analysed, but not counted: still to do
+    row = {s.step: s for s in est.steps}["contents"]
+    assert (row.calls, row.done, row.of, est.esias_todo) == (2, 0, 1, 1) and row.seconds > 0
+    log, seen = [], []
+    p = pipeline.Pipeline(con, _counting(), on_log=log.append, on_progress=lambda *a: seen.append(a))
+    assert p.run([1, 2], [3]) and len(asked) == 2 and ("contents", 2, 2, "ESIA E") in seen
+    assert any("2 tables, 0 maps, 1 photograph, 0 figures, on 2 pages" in line for line in log)
+    assert p.run([1, 2], [3], force=True) and len(asked) == 2              # a page is asked about once
+    est = pipeline.estimate(con, [1, 2], [3], _counting())
+    row = {s.step: s for s in est.steps}["contents"]
+    assert (row.calls, row.done, est.esias_todo) == (0, 1, 0)
+    assert wording.step_done("contents", row.done, row.of, row.found)[0] == "1 of 1 report · 2 tables, 0 maps, 1 photograph, 0 figures"
+
+    d = report.collect(con, 3, SETTINGS)                                   # shown although the tick is off by now
+    c = d["contents"]
+    assert (c["model"], c["counted"], c["tables"], c["tables_pages"], c["photos"]) == ("fake", 2, 2, 1, 1)
+    import pymupdf
+    from docx import Document
+    text = " ".join(" ".join(pg.get_text().split()) for pg in pymupdf.open(report.build_pdf(con, 3, tmp / "c.pdf")))
+    assert wording.CONTENTS_HEADING in text and "all 2 pages" in text
+    word = Document(report.build_docx(con, 3, tmp / "c.docx"))
+    rows = [[x.text for x in r.cells] for t in word.tables if t.rows[0].cells[1].text == "Number" for r in t.rows]
+    assert ["Tables", "2", "1 (50 %)"] in rows
+
+
+def test_a_model_that_cannot_count_costs_the_counts_and_nothing_else(env, monkeypatch):
+    con, _fake, tmp = env
+    monkeypatch.setattr(pdf_text, "text_dir", lambda create=False: tmp)
+    asked = _a_page_counter(monkeypatch, sees=False)
+    log = []
+    assert pipeline.Pipeline(con, _counting(), on_log=log.append).run([1, 2], [3]) and asked == []
+    assert any("did not read the test picture" in line for line in log) and scalar(con, "SELECT COUNT(*) FROM gaps") == 3
+    # an answer that cannot be used is asked for twice, kept nowhere, and asked again by the next run
+    asked = _a_page_counter(monkeypatch, answers=lambda png: {"main": "poem"})
+    log.clear()
+    p = pipeline.Pipeline(con, _counting(), on_log=log.append)
+    assert p.run([1, 2], [3]) and len(asked) == 2 and any("could not be counted" in line for line in log)
+    assert report.collect(con, 3, SETTINGS)["contents"] is None
+    assert p.run([1, 2], [3]) and len(asked) == 4
+
+
+def test_an_answer_about_a_page_is_checked():
+    good = {"main": "Map", "tables": "1", "maps": 2, "photos": 0, "figures": 0}
+    assert contents.parse(good) == {"main": "map", "tables": 1, "maps": 2, "photos": 0, "figures": 0}
+    for bad in (None, [], {}, {**good, "main": "poem"}, {**good, "maps": -1}, {**good, "maps": 1000},
+                {**good, "maps": "many"}, {**good, "maps": True}, {k: v for k, v in good.items() if k != "figures"}):
+        assert contents.parse(bad) is None
+    t = contents.totals({"1": good, "2": {**good, "tables": 0}, "3": "?"})
+    assert (t["counted"], t["tables"], t["tables_pages"], t["maps"], t["maps_pages"]) == (2, 1, 1, 4, 2)
