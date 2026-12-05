@@ -111,8 +111,12 @@ DEFAULTS = {
     },
     # Whether a run writes each ESIA's report as a PDF when the ESIA has been analysed. Without
     # it the findings are on the Results tab, and the report is written from there.
-    "report": {"pdf_after_run": True},
+    # `finding_order`: how the findings of one status follow each other, one of `FINDING_ORDERS`.
+    "report": {"pdf_after_run": True, "finding_order": "severity"},
 }
+
+# By severity, grouped by law, by the page of the ESIA report that is quoted, grouped by topic.
+FINDING_ORDERS = ("severity", "law", "page", "topic")
 
 
 def ensure_dirs() -> None:
@@ -158,6 +162,8 @@ def _sanitise(s: dict) -> dict:
         org[k] = str(org.get(k) or "")
     if not isinstance(s["report"].get("pdf_after_run"), bool):
         s["report"]["pdf_after_run"] = d["report"]["pdf_after_run"]
+    if s["report"].get("finding_order") not in FINDING_ORDERS:
+        s["report"]["finding_order"] = d["report"]["finding_order"]
     if s["documents"].get("language") not in lang.ALL:
         s["documents"]["language"] = lang.DEFAULT
     return s

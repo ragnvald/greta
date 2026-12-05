@@ -174,6 +174,26 @@ def test_full_run_resume_and_report(env):
     assert report.build_docx(con, 3, tmp / "r.docx").stat().st_size > 2000
 
 
+def test_a_report_says_how_it_is_read_and_orders_the_findings_as_chosen(env, monkeypatch):
+    import pymupdf
+    from docx import Document
+    con, fake, tmp = env
+    assert run(con)[0]
+    laws = {r[0] for r in con.execute("SELECT title FROM documents WHERE kind='regulation'")}
+    for order in config.FINDING_ORDERS:
+        chosen = copy.deepcopy(SETTINGS)
+        chosen["report"]["finding_order"] = order
+        monkeypatch.setattr(report, "load_settings", lambda s=chosen: s)
+        pages = [" ".join(p.get_text().split()) for p in pymupdf.open(report.build_pdf(con, 3, tmp / f"{order}.pdf"))]
+        assert "About GRETA" not in pages[0] and "About GRETA" in pages[1]       # a page of its own, and
+        assert wording.HOW_TO_READ in pages[1] and "1. Project overview" in pages[2]        # only the one
+        assert wording.ORDER_TEXT[order] in pages[1]
+        word = Document(report.build_docx(con, 3, tmp / f"{order}.docx"))
+        found = [t for t in word.tables if len(t.columns) == 4 and t.rows[0].cells[1].text == "Status"]
+        rows = [r.cells[0].text for t in found for r in t.rows]
+        assert found and bool(laws & set(rows)) == (order == "law")      # a heading for each law, when grouped
+
+
 def test_the_report_gives_an_account_of_each_document(env, monkeypatch):
     con, fake, tmp = env
     before = report.collect(con, 3, SETTINGS)["documents"]

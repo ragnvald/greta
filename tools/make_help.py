@@ -443,8 +443,8 @@ def report_pages(con, eia):
     import pymupdf
     out = report.build_pdf(con, eia, HOME / "demo.pdf")
     d = pymupdf.open(out)
-    find = lambda s: next(i for i, p in enumerate(d) if s in p.get_text())
-    for name, i in (("report_cover", 0), ("report_overview", find("1. Project overview")),
+    find = lambda s: next(i for i, p in enumerate(d) if i > 1 and s in p.get_text())    # past the page on reading it
+    for name, i in (("report_cover", 0), ("report_about", 1), ("report_overview", find("1. Project overview")),
                     ("report_result", find("2. Result at a glance")), ("report_findings", find("3. Findings")),
                     ("report_general", find("4. General and conditional"))):
         wide = d[i].rect.width > 600

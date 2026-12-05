@@ -1,6 +1,7 @@
+import copy
 import json
 
-from greta import extract, gap, llm
+from greta import config, extract, gap, llm, report
 from greta.pdf_text import chunk_pages, locate_quote
 
 
@@ -12,6 +13,27 @@ def test_chunk_and_locate():
     hit = [locate_quote(q, c) for c in ch]
     assert 2 in hit
     assert all(locate_quote("a quote that does not occur anywhere in text", c) is None for c in ch)
+
+
+def test_the_findings_of_a_status_follow_each_other_as_chosen():
+    def f(n, status="partial", severity="medium", law="B Act", rpage=1, topic="water", page=None, doubt=None):
+        return {"req_id": n, "status": status, "severity": severity, "law": law, "rpage": rpage, "topic": topic,
+                "doubt": doubt, "unseen": False, "guide": False, "evidence": [{"page": page}] if page else []}
+    found = [f(1, rpage=9, severity="high", page=30, topic="waste"),
+             f(2, rpage=2, page=4),
+             f(3, law="A Act", rpage=7, page=12, topic="air_quality"),
+             f(4, law="A Act", rpage=3, severity="low", doubt=1, topic="waste"),
+             f(5, status="covered", law="A Act", severity="high", page=1),
+             f(6, status="missing", rpage=5)]
+    ids = lambda order: [x["req_id"] for x in report.in_order(found, order)]
+    assert ids("severity") == [6, 4, 1, 3, 2, 5]           # the doubted first, then by severity, then law and page
+    assert ids("law") == [6, 4, 3, 2, 1, 5]
+    assert ids("page") == [6, 2, 3, 1, 4, 5]               # by the ESIA's page; without a quotation last
+    assert ids("topic") == [6, 3, 4, 1, 2, 5]
+    assert [report.group_of(o, found[2]) for o in config.FINDING_ORDERS] == ["", "A Act", "", "Air quality"]
+    odd = copy.deepcopy(config.DEFAULTS)
+    odd["report"]["finding_order"] = "by mood"
+    assert config._sanitise(odd)["report"]["finding_order"] == "severity"
 
 
 def test_parse_json_variants():

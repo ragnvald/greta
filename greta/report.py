@@ -8,7 +8,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from . import __version__, extract, instructions, lang, lawtext, pdf_text, wording
-from .config import GUIDANCE, REPORTS_DIR, load_settings, logo_file, model_for
+from .config import FINDING_ORDERS, GUIDANCE, REPORTS_DIR, load_settings, logo_file, model_for
 from .db import noted_model
 from .extract import PROFILE_LABELS
 from .gap import LAW_REASON_PREFIX as LAW_PREFIX
@@ -16,6 +16,7 @@ from .gap import LAW_REASON_PREFIX as LAW_PREFIX
 STATUS_ORDER = {"missing": 0, "partial": 1, "covered": 2}
 SEV_ORDER = {"high": 0, "medium": 1, "low": 2}
 STATUS_COLORS = {"missing": "#C0392B", "partial": "#E0A100", "covered": "#2E8B57", "n/a": "#7F8C8D"}
+QUOTES_SHOWN = 3          # of the evidence of one finding
 FACT_LABELS = [
     ("project_name", "Project name"), ("document_title", "Document title"),
     ("proponent", "Proponent / responsible party"), ("consultant", "Prepared by (consultant)"),
@@ -24,6 +25,37 @@ FACT_LABELS = [
     ("area_size", "Area"), ("scale_or_capacity", "Scale / capacity"),
     ("report_date", "Report date"), ("approving_authority", "Approving authority"),
 ]
+
+
+def in_order(findings: list[dict], order: str) -> list[dict]:
+    """The findings as the report and the Results tab show them: always by status, then as chosen
+    under Settings (`order`, one of `FINDING_ORDERS`). What the choice leaves level follows law by
+    law, and in the order the requirements stand in each law."""
+    def quoted(f):                       # the first page of the ESIA among the quotes that are shown
+        return min((e["page"] for e in f["evidence"][:QUOTES_SHOWN] if e.get("page")), default=None)
+    chosen = {"severity": lambda f: (not (f["doubt"] or f["unseen"]), SEV_ORDER.get(f["severity"], 1)),
+              "law": lambda f: (),
+              "page": lambda f: (quoted(f) is None, quoted(f) or 0),
+              "topic": lambda f: (f["topic"],)}[order]
+    return sorted(findings, key=lambda f: (STATUS_ORDER[f["status"]], *chosen(f),
+                                           f["law"].casefold(), f["rpage"] or 0, f["req_id"]))
+
+
+def group_of(order: str, f: dict) -> str:
+    """The heading a finding stands under where the findings are grouped ('' where they are not)."""
+    if order == "law":
+        return named(f["law"], f["guide"])
+    if order == "topic":
+        return f["topic"].replace("_", " ").capitalize()
+    return ""
+
+
+def how_to_read(d: dict) -> list[tuple[tuple[str, str], list[tuple[str, str]]]]:
+    """The two tables of the page that says how the report is read: its parts, and a finding."""
+    aside = bool(d["not_applicable"] or d["laws_out"] or d["profile"])
+    parts = wording.how_sections(bool(d.get("guide")), bool(d["general"]), aside, bool(d["undetermined"]),
+                                 bool(d["uncertain"]))
+    return [(wording.HOW_SECTIONS, parts), (wording.HOW_FINDING, wording.how_finding(bool(d.get("n_looked_all"))))]
 
 
 def collect(con, eia_id: int, settings: dict | None = None) -> dict:
@@ -58,8 +90,9 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
         f["guide"] = f["standing"] == GUIDANCE
         f["uncertain"] = f["applies"] == "unclear"       # compared although it could not be decided whether it applies
         findings.append(f)
-    findings.sort(key=lambda f: (STATUS_ORDER[f["status"]], not (f["doubt"] or f["unseen"]),
-                                 SEV_ORDER.get(f["severity"], 1), f["topic"]))
+    order = (settings.get("report") or {}).get("finding_order")
+    order = order if order in FINDING_ORDERS else FINDING_ORDERS[0]
+    findings = in_order(findings, order)
     # What comes of a guideline or a standard is kept apart from what the laws require: it has a
     # part of its own in the report and figures of its own, and is in none of the figures for the laws.
     # So is what was found on requirements it could not be decided about.
@@ -179,6 +212,7 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
             "n_looked_all": sum(1 for f in every if f["method"] == "report"), "n_compared_all": len(every),
             "n_selected": len(reg_ids), "idle": idle,
             "language": own.get("language", lang.DEFAULT),                      # as it was when this was analysed
+            "finding_order": order,
             "n_own_method": sum(1 for f in every if f["method_own"]),
             "n_own_words": sum(1 for f in every if f["terms_own"] and f["method"] == "report"), "n_doubt": sum(1 for f in every if f["doubt"]), "not_applicable": na, "laws_out": list(laws_out.values()), "regs": regs, "counts": counts,
             "unclear": unclear, "undetermined": undetermined,
@@ -600,7 +634,7 @@ def _quoted(e) -> str:
     return f"“{quote}”"
 
 
-def _ev_text(f, max_items=3, scanned=()) -> str:
+def _ev_text(f, max_items=QUOTES_SHOWN, scanned=()) -> str:
     """What the ESIA says, with the page. A page whose text was read from a scan says so:
     that is where a misread word is possible, and where the reader should look."""
     page = lambda e: (f"p.{e['page']}" + (", scanned page" if e["page"] in scanned else "")
@@ -649,6 +683,14 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
         canvas.drawRightString(canvas._pagesize[0] - 18 * mm, 10 * mm, f"Page {doc.page}")
         canvas.restoreState()
 
+    grid = TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.lightgrey)])
+    head_bg = ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#ECEFF1"))
+
+    def table(data, widths):
+        t = Table(data, colWidths=[w * mm for w in widths], repeatRows=1)
+        t.setStyle(TableStyle(grid.getCommands() + [head_bg]))
+        return t
+
     story = []
     logo = _logo(org)
     if logo:
@@ -679,15 +721,20 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
         t = Table([[P(a, Sb), P(b, S)] for a, b in rows], colWidths=[50 * mm, 120 * mm])
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.lightgrey)]))
         story += [Paragraph(head, H2), t]
-    story += [Paragraph("About GRETA", H2),
-              Paragraph(COVER_ABOUT, ParagraphStyle("about", parent=B, textColor=colors.HexColor("#4A5A56"))), PageBreak()]
+    story += [PageBreak()]
 
-    # ----------------------------------------------------------- pages 2 and 3, upright
-    # Project overview on one page and result at a glance on the next: the facts in two columns,
-    # the counts in one row, and a page shrunk only if it has more to say than it holds. (Both on
-    # one page meant shrinking nearly every report until it was hard to read.)
-    # Everything after them is tables, on landscape pages.
-    grid = TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.lightgrey)])
+    # ------------------------------------------------------------ pages 2 to 4, upright
+    # What GRETA is and how its report is read, the project overview, and the result at a glance,
+    # each on a page of its own: the facts in two columns, the counts in one row, and a page shrunk
+    # only if it has more to say than it holds. (Two of them on one page meant shrinking nearly
+    # every report until it was hard to read.) Everything after them is tables, on landscape pages.
+    about = [Paragraph("About GRETA", H1), Paragraph(COVER_ABOUT, B), Paragraph(wording.HOW_TO_READ, H2)]
+    for heads, rows in how_to_read(d):
+        about += [table([[P(h, Sb) for h in heads]] + [[P(a, Sb), P(b, S)] for a, b in rows], [46, 124]),
+                  Spacer(1, 3 * mm)]
+    about += [Paragraph(escape(wording.ORDER_TEXT[d["finding_order"]]), B), Spacer(1, 1.5 * mm),
+              Paragraph(escape(wording.HOW_PAGES), B)]
+
     page2 = [Paragraph("1. Project overview", H1)]
     value = lambda k: with_km2(d["facts"][k]) if k == "area_size" else d["facts"][k]
     wide_keys = ("project_name", "document_title", "purpose", "location")
@@ -741,17 +788,11 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
         page3 += warning()
     for para in glance_text(d):
         page3 += [Paragraph(escape(para), B), Spacer(1, 1.5 * mm)]
-    story += [KeepInFrame(170 * mm, 254 * mm, page2, mode="shrink"), PageBreak(),
-              KeepInFrame(170 * mm, 254 * mm, page3, mode="shrink")]
+    for page in (about, page2):
+        story += [KeepInFrame(170 * mm, 254 * mm, page, mode="shrink"), PageBreak()]
+    story += [KeepInFrame(170 * mm, 254 * mm, page3, mode="shrink")]
 
     # ------------------------------------------------- from here on: tables, landscape
-    head_bg = ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#ECEFF1"))
-
-    def table(data, widths):
-        t = Table(data, colWidths=[w * mm for w in widths], repeatRows=1)
-        t.setStyle(TableStyle(grid.getCommands() + [head_bg]))
-        return t
-
     def findings_table(items, heading, intro=""):
         if not items:
             return
@@ -759,7 +800,13 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
         if intro:
             story.append(Paragraph(escape(intro), B))
         data = [[P("Requirement", Sb), P("Status", Sb), P("ESIA says", Sb), P("Assessment", Sb)]]
+        groups, last = [], ""             # the rows that name a group
         for f in items:
+            group = group_of(d["finding_order"], f)
+            if group != last:
+                groups.append(len(data))
+                data.append([P(group, Sb), "", "", ""])
+                last = group
             src, how = source_line(d, f)
             under = " · ".join(x for x in (named(src, f["guide"] and f["uncertain"]), f["topic"].replace("_", " ")) if x)
             if f["uncertain"]:
@@ -770,7 +817,11 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
                 [Paragraph(f"<font color='{STATUS_COLORS[f['status']]}'><b>{f['status'].upper()}</b></font><br/>"
                            + escape(status_marks(f)).replace("\n", "<br/>"), S)],
                 P(_ev_text(f, scanned=d["reading"]["ocr"]), S), P(f["rationale"], S)])
-        story.append(table(data, [85, 20, 80, 76]))
+        t = table(data, [85, 20, 80, 76])
+        t.setStyle(TableStyle([c for r in groups for c in (
+            ("SPAN", (0, r), (-1, r)), ("BACKGROUND", (0, r), (-1, r), colors.HexColor("#F4F6F7")),
+            ("NOSPLIT", (0, r), (-1, r + 1)))]))          # a heading never stands alone at the foot of a page
+        story.append(t)
 
     story += [NextPageTemplate("landscape"), PageBreak()]
     story.append(Paragraph("3. Findings", H1))
@@ -897,8 +948,21 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
             p = doc.add_paragraph()
             p.add_run(f"{k}: ").bold = True
             p.add_run(v)
-    doc.add_heading("About GRETA", 2)
+    doc.add_page_break()
+    doc.add_heading("About GRETA", 1)
     doc.add_paragraph(COVER_ABOUT)
+    doc.add_heading(wording.HOW_TO_READ, 2)
+    for heads, rows in how_to_read(d):
+        t = doc.add_table(rows=0, cols=2)
+        t.style = "Light List"
+        for row in (heads, *rows):
+            cells = t.add_row().cells
+            for cell, text, width in zip(cells, row, (46, 128)):
+                cell.width = Mm(width)
+                cell.paragraphs[0].add_run(text).font.size = Pt(9.5)
+        doc.add_paragraph()
+    doc.add_paragraph(wording.ORDER_TEXT[d["finding_order"]])
+    doc.add_paragraph(wording.HOW_PAGES)
     doc.add_page_break()
 
     doc.add_heading("1. Project overview", 1)
@@ -961,7 +1025,17 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
         t.style = "Light Grid"
         for i, h in enumerate(("Requirement", "Status", "ESIA says", "Assessment")):
             t.rows[0].cells[i].text = h
+        groups, last = [], ""             # the rows that name a group
         for f in items:
+            group = group_of(d["finding_order"], f)
+            if group != last:
+                cells = t.add_row().cells
+                across = cells[0].merge(cells[3])
+                across.text = ""
+                across.paragraphs[0].add_run(group).bold = True
+                across.paragraphs[0].paragraph_format.keep_with_next = True
+                groups.append(len(t.rows) - 1)
+                last = group
             r = t.add_row().cells
             src, how = source_line(d, f)
             src = named(src, f["guide"] and f["uncertain"])
@@ -974,9 +1048,10 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
             run.font.color.rgb = colors_[f["status"]]
             r[2].text = _ev_text(f, scanned=d["reading"]["ocr"])
             r[3].text = f["rationale"]
-        for row in t.rows:
-            for cell, w in zip(row.cells, (85, 20, 80, 76)):
-                cell.width = Mm(w)
+        for i, row in enumerate(t.rows):
+            if i not in groups:
+                for cell, w in zip(row.cells, (85, 20, 80, 76)):
+                    cell.width = Mm(w)
 
     for part in parts:
         findings_table(*part)

@@ -246,6 +246,18 @@ goes along when the working folder is moved to another computer. <b>Remove logo<
 through to the end, it saves a PDF in the <i>reports</i> folder for each ticked ESIA with findings. A run that is
 stopped, or ends on an error, writes none. Without the tick the findings are on the Results tab, and the
 report can be written from there, as PDF or Word.</p>
+<a name="order"></a>
+<p><b>Order of findings</b> decides how the findings follow each other in the report and on the Results tab. They are
+always taken by status first: missing, then partial, then covered. Within each status:</p>
+<table class="grid" cellspacing="0" cellpadding="6">
+<tr><th>Choice</th><th>The findings of one status</th></tr>
+<tr><td>By severity (from the start)</td><td>Those marked <b>check quote</b> or <b>quote not visible</b> first, then high, medium and low severity; those of one severity law by law, in the order of the pages of each law.</td></tr>
+<tr><td>Grouped by law</td><td>Under a heading for each law, the laws by their titles, in the order of the pages of each law.</td></tr>
+<tr><td>By page in the ESIA report</td><td>In the order of the first page of the ESIA report that they quote. Those without a quotation, as most missing ones are, come after them, law by law.</td></tr>
+<tr><td>Grouped by topic</td><td>Under a heading for each topic; those of one topic law by law and page by page.</td></tr>
+</table>
+<p>In the last three choices a marked finding stands where its law, page or topic puts it. The marks are shown all the
+same. Choosing another order analyses nothing again: save the settings and export the report anew.</p>
 <p><b>Save settings</b>, in the box at the top of the page, stores everything else. Nothing but the logo is saved
 until you press it.</p>
 
@@ -565,6 +577,8 @@ click to highlight several. Copy them with Ctrl+C (⌘C), or right-click the tab
 rows</b> takes every row that is shown. The rows are copied with their headings and can be pasted into a word processor,
 a spreadsheet or a mail as a table, and into a plain text editor as text with a tab between the columns.</td></tr>
 </table>
+<p>The findings are listed by status, and within a status as chosen under <a href="#order">Order of findings</a> on the
+Settings tab.</p>
 <p>Writing a report again for the same ESIA replaces the earlier file of the same kind (PDF or Word). Rename or copy
 a report you have edited, and close an open PDF before you export again.</p>
 <p>The upper box shows the language the documents were read as, the project facts, the summary and the totals. If it starts with a line in bold beginning “Note. This analysis is not complete” or “Note. This analysis is out of date”, run the analysis again before using the findings: something was not compared, or a law, the instructions, the language or the reading of scanned pages has changed since. The table lists one requirement per row:</p>
@@ -699,14 +713,20 @@ on how the model is instructed, and whoever reads the report should know.</p>
 
 <a name="report"></a>
 <h2>8. The PDF report, page by page</h2>
-<p>The report is written for someone who has not used GRETA. The first three pages stand upright: the front page, the project overview and the result at a glance. Everything after them is tables, on landscape pages.</p>
+<p>The report is written for someone who has not used GRETA. The first four pages stand upright: the front page, a page about GRETA and how to read the report, the project overview and the result at a glance. Everything after them is tables, on landscape pages.</p>
 
 <h3>Front page</h3>
 <table class="grid" cellspacing="0" cellpadding="4"><tr><td class="pic"><a href="img/report_cover.png"><img src="img/thumb/report_cover.png" width="300"></a><br><span class="hint">Click the picture to enlarge it</span></td></tr></table>
 <p>A one-page overview: the ESIA under review (project, proponent, consultant, date of the ESIA report, sector, location),
 the review (institution, department, country, reviewer, <i>date of review</i>, number of laws compared against), the outcome (with rows of their own for requirements whose applicability is
-undetermined, and for guidelines, when there are any),
-and a short explanation of what GRETA is. Your logo is placed at the top. A boxed note appears here, and again in section 2, if the analysis behind the report is not complete.</p>
+undetermined, and for guidelines, when there are any).
+Your logo is placed at the top. A boxed note appears here, and again in section 2, if the analysis behind the report is not complete.</p>
+
+<h3>About GRETA — how to read the report</h3>
+<table class="grid" cellspacing="0" cellpadding="4"><tr><td class="pic"><a href="img/report_about.png"><img src="img/thumb/report_about.png" width="300"></a><br><span class="hint">Click the picture to enlarge it</span></td></tr></table>
+<p>The second page says what GRETA is, what each section of this report holds, what the columns of a finding tell, in
+which order the findings stand (see <a href="#order">Order of findings</a>) and how pages are counted. It names only
+the sections the report has.</p>
 
 <h3>Sections 1 and 2 — Project overview and Result at a glance</h3>
 <table class="grid" cellspacing="0" cellpadding="4"><tr><td class="pic"><a href="img/report_overview.png"><img src="img/thumb/report_overview.png" width="300"></a><br><span class="hint">Click the picture to enlarge it</span></td><td class="pic"><a href="img/report_result.png"><img src="img/thumb/report_result.png" width="300"></a><br><span class="hint">Click the picture to enlarge it</span></td></tr></table>
@@ -719,8 +739,9 @@ sections has a page of its own, which is shrunk only if it has more to say than 
 <h3>Section 3 — Findings</h3>
 <table class="grid" cellspacing="0" cellpadding="4"><tr><td class="pic"><a href="img/report_findings.png"><img src="img/thumb/report_findings.png" width="460"></a><br><span class="hint">Click the picture to enlarge it</span></td></tr></table>
 <p>The core of the report, on landscape pages: first the missing requirements, then the partly addressed ones, then the
-covered ones. Within each group, findings marked <b>check quote</b> or <b>quote not visible</b>
-come first, then the most severe. Each row gives the requirement with its source, the
+covered ones. Within each group the findings stand as chosen under <a href="#order">Order of findings</a>: from the
+start, those marked <b>check quote</b> or <b>quote not visible</b> first, then the most severe, and those of one
+severity law by law and page by page. Each row gives the requirement with its source, the
 status and severity, what the ESIA says (with page numbers) and the assessment. Where some requirements were looked up
 in the report’s text, each row also says under the requirement how it was checked.</p>
 <p>If a guideline or a standard was among the documents, a part <b>3.4 Guidelines and standards</b> follows, in one

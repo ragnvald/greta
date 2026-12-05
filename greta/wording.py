@@ -1946,6 +1946,71 @@ def why_uncertain(reason: str) -> str:
     return f"Uncertain whether it applies: {reason}" if reason else "Uncertain whether it applies."
 
 
+# ------------------------------------------------------- the order of the findings, chosen under Settings
+ORDER_LABEL = "Order of findings"
+ORDER_LABELS = {"severity": "By severity", "law": "Grouped by law", "page": "By page in the ESIA report",
+                "topic": "Grouped by topic"}
+ORDER_TEXT = {           # said under the choice, and in the report itself
+    "severity": ("Within each status, findings marked “check quote” or “quote not visible” come first, then those of "
+                 "high, medium and low severity. Those of one severity follow law by law, the laws by their titles, "
+                 "and the pages of each law."),
+    "law": "Within each status, the findings are grouped by law, the laws by their titles, and follow the pages of each law.",
+    "page": ("Within each status, the findings follow the first page of the ESIA report that they quote. Those without "
+             "a quotation come after them, law by law."),
+    "topic": ("Within each status, the findings are grouped by topic, and those of one topic follow law by law and the "
+              "pages of each law."),
+}
+ORDER_ALSO = "It holds for the report and for the Results tab. Nothing is analysed again."
+
+# ------------------------------------------------------------------ how a report is read, said in it
+HOW_TO_READ = "How to read this report"
+HOW_SECTIONS = ("Section", "What is there")
+HOW_FINDING = ("In a finding", "What it tells")
+HOW_PAGES = "Page numbers count the pages of the PDF file. The numbers printed on the pages can differ."
+
+
+def how_sections(guides: bool, general: bool, aside: bool, undetermined: bool, apart: bool) -> list[tuple[str, str]]:
+    """The parts the report has. `apart`: the undetermined requirements were compared all the same."""
+    rows = [("1 Project overview", "The project as the ESIA report describes it. What applies was judged from the "
+                                   "report’s account of the project, so see that it is right."),
+            ("2 Result at a glance", "The figures, and in words where they come from."),
+            ("3 Findings", "The requirements compared with the report: missing, then partly addressed, then covered."
+                           + (" Guidelines and standards follow, apart from the laws." if guides else ""))]
+    if general:
+        rows.append(("4 General and conditional duties", "Duties that apply whatever the report says, or only if "
+                                                         "something happens. Listed, not compared."))
+    if aside:
+        rows.append(("5 Set aside as not applicable", "What was judged not to concern the project, with the reason. "
+                                                      "Look through it: a wrong exclusion is itself a gap."))
+    if undetermined:
+        rows.append(("6 Applicability undetermined", "For you to decide whether these requirements apply."
+                     + (" Those that were compared are in none of the figures." if apart else "")))
+    return rows + [("7 Method and limitations", "How the report was made, the documents read, the language models, and "
+                                                "what to be careful about.")]
+
+
+def how_finding(looked: bool) -> list[tuple[str, str]]:
+    """The columns of the findings tables. `looked`: some requirements were looked up in the report's text."""
+    covered = (" Where a requirement asks what the report must contain, “covered” means that a passage deals with the "
+               "matter, not that it is dealt with well enough." if looked else "")
+    return [("Requirement", "What is asked, with the document, the section and the page where it is asked; under it "
+                            "the topic."),
+            ("Status", "Covered: the ESIA report commits to it, or states that it is already in place. Partial: it takes "
+                       "up the matter but leaves out part of it. Missing: nothing was found that answers it, which is a "
+                       "question to the proponent rather than proof of a breach." + covered),
+            ("Severity, under the status", "High: a permit that is needed, or a risk of serious or irreversible harm; "
+                                           "read these early. Medium: a normal duty of substance. Low: a matter of "
+                                           "procedure."),
+            ("ESIA says", "The report’s own words, with the page."),
+            ("Assessment", "Why the status was given."),
+            ("Marks", "“check quote” or “quote not visible”: look at the page before you rely on the finding.")]
+
+
+def order_about(order: str) -> str:
+    """Under the choice on the Settings tab."""
+    return f"{ORDER_TEXT[order]} {ORDER_ALSO}"
+
+
 def uncertain_compared(n: int) -> str:
     """A line of a run."""
     return (f"{n} of them {'is' if n == 1 else 'are'} undetermined: compared apart, and counted in none of the "

@@ -2441,6 +2441,15 @@ class SettingsTab(QWidget):
             f2.addRow(lbl, w)
         f2.addRow("Logo", lr)
         f2.addRow("", lb)
+        self.finding_order = QComboBox()                  # how the findings of one status follow each other
+        for key in config.FINDING_ORDERS:
+            self.finding_order.addItem(wording.ORDER_LABELS[key], key)
+        self.finding_order.setCurrentIndex(self.finding_order.findData(s["report"]["finding_order"]))
+        order_note = Wrapped(wording.order_about(s["report"]["finding_order"]), objectName="caption")
+        self.finding_order.currentIndexChanged.connect(
+            lambda *_: order_note.setText(wording.order_about(self.finding_order.currentData())))
+        f2.addRow(wording.ORDER_LABEL, self.finding_order)
+        f2.addRow(order_note)                             # across the box: a few lines, not a narrow column
         self.pdf_each = QCheckBox(wording.PDF_EACH)       # a choice for every run, so it is kept here
         self.pdf_each.setToolTip(wording.PDF_EACH_TIP)
         self.pdf_each.setChecked(s["report"]["pdf_after_run"])
@@ -2618,6 +2627,7 @@ class SettingsTab(QWidget):
                         country=self.org_country.text().strip(), prepared_by=self.prepared_by.text().strip(),
                         report_footer=self.footer.text().strip())       # the logo is kept when it is chosen
         s["report"]["pdf_after_run"] = self.pdf_each.isChecked()
+        s["report"]["finding_order"] = self.finding_order.currentData()
         return s
 
     def save(self):
