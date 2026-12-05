@@ -12,7 +12,7 @@ authors:
   - family-names: Larsen
     given-names: Ragnvald
     affiliation: Mindland Consulting
-version: 0.8.5
+version: 0.8.6
 date-released: "2026-12-05"
 doi: 10.5281/zenodo.24788696    # of all versions, until this one has a DOI of its own
 license: MIT
