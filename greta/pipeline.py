@@ -1,6 +1,7 @@
 """Orchestrates the analysis, with time estimates, resumability and cancel."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -31,7 +32,7 @@ ESIA_STEPS = ("commitments", "facts", "summary", "applicability", "gap")
 SCAN_STEPS = ("law_scans", "esia_scans")
 TABLE_LAW = ("law_scans", *LAW_STEPS)
 # Last comes a step that takes no part in the analysis, and only when the user has asked for it
-# (Settings): the count of tables, maps, photographs and figures. Like the readings of scanned
+# (Reporting setup): the count of tables, maps, photographs and figures. Like the readings of scanned
 # pages, its answers are kept with the file.
 COUNT_STEP = "contents"
 TABLE_ESIA = ("esia_scans", *ESIA_STEPS, COUNT_STEP)
@@ -894,7 +895,13 @@ class Pipeline:
                      + (f"; {failed} not assessed — run again" if failed else ""))
 
     # ---------------------------------------------------------------- step 9: the comparison
-    def gap_inputs(self, did, reqs):
+    def compares_undetermined(self) -> bool:
+        """Are the requirements it could not be decided about compared too (Reporting setup)?"""
+        return bool(self.s.get("report", {}).get("compare_undetermined", True))
+
+    def gap_inputs(self, did, reqs, anew: bool = False):
+        """→ (the requirements to compare, the commitments, the mark of this comparison). `anew`:
+        the comparison is to be done from the start."""
         app, why = {}, {}
         for row in self.con.execute("SELECT req_id, applies, reason FROM applicability WHERE eia_id=?", (did,)):
             app[row["req_id"]], why[row["req_id"]] = row["applies"], row["reason"] or ""
@@ -905,6 +912,11 @@ class Pipeline:
         # as one finding each.
         todo = [dict(r, uncertain=app[r["id"]] == "unclear") for r in reqs
                 if app.get(r["id"]) in ("yes", "unclear") and r["scope"] != "general"]
+        if not self.compares_undetermined():
+            # What was compared before stays in, unless the analysis is done from the start: a finished
+            # analysis is then not due because of the choice, and nothing that was found is discarded.
+            had = set() if anew else {r[0] for r in self.con.execute("SELECT req_id FROM gaps WHERE eia_id=?", (did,))}
+            todo = [r for r in todo if not r["uncertain"] or r["id"] in had]
         # A requirement about content that the screening judged not to apply ("no", or "found" when an
         # earlier comparison found it all the same) is searched for too. Not those of a whole law set aside.
         aside = [dict(r, screened_out=why[r["id"]].split(wording.PART_FOUND)[0]) for r in reqs
@@ -948,7 +960,7 @@ class Pipeline:
         for i, doc in enumerate(docs, 1):
             self._check()
             did = doc["id"]
-            todo, cms, sig = self.gap_inputs(did, reqs)
+            todo, cms, sig = self.gap_inputs(did, reqs, anew="gap" in self.fresh_steps)
             if self.state_ok(did, "gap", sig):
                 self._note_wording(did)               # still the analysis of the wordings in force
                 self._note_laws(did, reg_ids)
@@ -962,6 +974,12 @@ class Pipeline:
             doubtful = sum(1 for r in todo if r.get("uncertain"))
             if doubtful:
                 self.log("  " + wording.uncertain_compared(doubtful))
+            if not self.compares_undetermined():
+                unsure = {r[0] for r in self.con.execute(
+                    "SELECT req_id FROM applicability WHERE eia_id=? AND applies='unclear'", (did,))}
+                skipped = sum(1 for r in reqs if r["id"] in unsure and r["scope"] != "general") - doubtful
+                if skipped:
+                    self.log("  " + wording.uncertain_skipped(skipped))
             repeated = self.con.execute("SELECT COUNT(*) FROM commitments WHERE doc_id=?", (did,)).fetchone()[0] - len(cms)
             if repeated:
                 self.log("  " + wording.law_words_left_out(repeated))
@@ -1378,6 +1396,22 @@ def found(con, reg_ids: list[int], eia_ids: list[int]) -> dict[str, dict]:
     return out
 
 
+def choice_costs(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None = None) -> dict:
+    """What the two choices of the Reporting setup tab that take the model's time would cost for what
+    is ticked, whatever they are set to now: the seconds still needed to compare the undetermined, and
+    the pages still to be counted with the seconds for them. `unscreened`: ESIA reports for which it is
+    not yet known which requirements are undetermined."""
+    settings = copy.deepcopy(settings or load_settings())
+    settings["report"] = {**settings.get("report", {}), "compare_undetermined": True, "count_contents": True}
+    on = {s.step: s for s in estimate(con, reg_ids, eia_ids, settings).steps}
+    settings["report"]["compare_undetermined"] = False
+    off = {s.step: s for s in estimate(con, reg_ids, eia_ids, settings).steps}
+    screened = on["applicability"]
+    return {"esias": screened.of, "unscreened": screened.of - screened.done,
+            "undetermined_seconds": max(on["gap"].seconds - off["gap"].seconds, 0.0),
+            "pages": on[COUNT_STEP].calls, "page_seconds": on[COUNT_STEP].seconds}
+
+
 def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None = None,
              again: Iterable[str] = (), running: bool = False) -> Estimate:
     """What is done, and the model calls and time still needed. Exact for requirements, commitments
@@ -1540,6 +1574,8 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
         if app_done and com_done:
             todo, _cms, sig = p.gap_inputs(did, reqs)
             compared = p.state_ok(did, "gap", sig)
+            if redo_esias:
+                todo = p.gap_inputs(did, reqs, anew=True)[0]
             S["gap"].done += compared
             current = compared and not redo_esias
             if current:

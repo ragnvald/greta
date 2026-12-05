@@ -1385,14 +1385,14 @@ def test_the_box_under_the_tabs_names_what_the_page_has():
     """Every tab opens with a heading and a few lines; the buttons a box names are the page's own."""
     import inspect
     from greta import gui, wording as w
-    for page in (w.PAGE_ANALYSIS, w.PAGE_RESULTS, w.PAGE_CONVERSATION, w.PAGE_SETTINGS, w.PAGE_HELP):
+    for page in (w.PAGE_ANALYSIS, w.PAGE_REPORTING, w.PAGE_RESULTS, w.PAGE_CONVERSATION, w.PAGE_SETTINGS, w.PAGE_HELP):
         assert len(page) >= 2 and all(page) and not page[0].endswith(".")
         assert all(line.endswith(".") for line in page[1:])
     assert w.PAGE_DOCUMENTS and w.SETTINGS_SAVE in " ".join(w.PAGE_SETTINGS)
     code = inspect.getsource(gui)
     for named in ("Export PDF", "Export Word", "About"):
         assert f"“{named}”" in " ".join(w.PAGE_RESULTS + w.PAGE_HELP) and f'"{named}"' in code
-    assert code.count("PageBox(wording.PAGE_") == 6    # one for each of the six tabs
+    assert code.count("PageBox(wording.PAGE_") == 7    # one for each of the seven tabs
     assert w.settings_saved("14:02") == "Saved at 14:02."
     assert w.window_title("0.5.0").startswith("GRETA 0.5.0 — Gap and Risk") and "window_title(__version__)" in code
 
@@ -1809,3 +1809,56 @@ def test_what_is_undetermined_is_said_in_grammar_and_not_at_all_when_there_is_no
     none = {"covered": 0, "partial": 0, "missing": 0}
     assert w.undetermined_further(0, none) == "No requirement was left undetermined."
     assert "whether it applies" in w.undetermined_further(1, none) and "whether they apply" in w.undetermined_further(2, none)
+
+
+def test_the_parts_of_a_report_are_all_there_whatever_the_settings_file_says():
+    s = copy.deepcopy(config.DEFAULTS)
+    s["report"].update(parts=["findings", "nonsense", "findings", 7, ["x"], "result"],
+                       left_out=["aside", "method", "front"], compare_undetermined="yes")
+    r = config._sanitise(s)["report"]
+    assert r["parts"] == ["about", "overview", "findings", "result", "general", "aside", "undetermined"]
+    assert r["left_out"] == ["aside"] and r["compare_undetermined"] is True
+    assert config.report_parts({"report": {}}) == list(config.REPORT_PARTS)          # settings from before
+    assert config.report_parts({"report": {"parts": ["result"], "left_out": ["overview", "general"]}}) \
+        == ["about", "result", "findings", "aside", "undetermined"]
+
+
+def test_a_section_is_numbered_as_the_report_has_it():
+    from greta import wording as w
+    assert w.STANDARD_NUMBERS == {"overview": 1, "result": 2, "findings": 3, "general": 4, "aside": 5,
+                                  "undetermined": 6, "method": 7}
+    assert w.RIGHT_OF_LINE.endswith("(sections 4 to 6); those undetermined are compared apart, in section 6.")
+    mine = w.section_numbers(["result", "general", "about", "findings", "aside", "undetermined"])
+    assert mine == {"result": 1, "general": 2, "findings": 3, "aside": 4, "undetermined": 5, "method": 6}
+    assert "(sections 2, 4 and 5)" in w.right_of_line(mine, True)
+    short = w.section_numbers(["findings"])
+    assert w.see_section(short, "aside") == "" and w.section(short, "findings", 4) == "section 1.4"
+    assert "(sections" not in w.right_of_line(short, True) and "not listed in this report" in w.right_of_line(short, True)
+    assert "(section" not in w.idle_law("Law X", {"na": 2, "general": 1}, short)
+    assert w.compared_against(3, 0, numbers=short) == "3 laws and regulations (listed in section 2)"
+    assert "figures for the laws" in w.guide_intro(short) and "figures of section 2" in w.GUIDE_INTRO
+
+
+def test_a_choice_about_the_report_is_stored_by_itself(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "SETTINGS_PATH", tmp_path / "settings.json")
+    monkeypatch.setattr(config, "ensure_dirs", lambda: None)
+    monkeypatch.setenv("GRETA_API_KEY", "a-key-from-the-environment")
+    config.SETTINGS_PATH.write_text('{"llm": {"parallel_calls": 4}, "report": {"count_contents": true}}', encoding="utf-8")
+    config.save_report(left_out=["aside"], compare_undetermined=False)
+    written = json.loads(config.SETTINGS_PATH.read_text(encoding="utf-8"))
+    assert written == {"llm": {"parallel_calls": 4},
+                       "report": {"count_contents": True, "left_out": ["aside"], "compare_undetermined": False}}
+
+
+def test_a_file_that_is_being_read_is_replaced_a_moment_later(tmp_path, monkeypatch):
+    import os
+    real, refused = os.replace, []
+
+    def busy(src, dst):
+        if len(refused) < 2:
+            refused.append(dst)
+            raise PermissionError(5, "Access is denied")
+        real(src, dst)
+    monkeypatch.setattr(os, "replace", busy)
+    config.write_text_atomic(tmp_path / "settings.json", "{}")
+    assert len(refused) == 2 and (tmp_path / "settings.json").read_text() == "{}" and len(list(tmp_path.iterdir())) == 1

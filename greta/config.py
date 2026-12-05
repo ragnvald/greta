@@ -5,6 +5,7 @@ import copy
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from . import lang
@@ -109,13 +110,24 @@ DEFAULTS = {
         "prepared_by": "",
         "report_footer": "",
     },
-    # Whether a run writes each ESIA's report as a PDF when the ESIA has been analysed. Without
-    # it the findings are on the Results tab, and the report is written from there.
+    # The report, as chosen on the “Reporting setup” tab.
+    # `pdf_after_run`: whether a run writes each ESIA's report as a PDF when the ESIA has been
+    # analysed. Without it the findings are on the Results tab, and the report is written from there.
+    # `parts`: the parts of a report that may be moved or left out, in the order they come (the
+    # front page is always first and “Method and limitations” always last); `left_out`: those of
+    # them a report is written without.
     # `finding_order`: how the findings of one status follow each other, one of `FINDING_ORDERS`.
+    # `compare_undetermined`: whether a requirement it could not be decided about is compared with
+    # the ESIA report all the same.
     # `count_contents`: whether a run asks a model that reads pictures how many tables, maps,
     # photographs and figures every page of each ESIA report holds (`greta/contents.py`).
-    "report": {"pdf_after_run": True, "finding_order": "severity", "count_contents": False},
+    "report": {"pdf_after_run": True,
+               "parts": ["about", "overview", "result", "findings", "general", "aside", "undetermined"], "left_out": [],
+               "finding_order": "severity", "compare_undetermined": True, "count_contents": False},
 }
+
+# The parts of a report that may be moved or left out, in their standard order.
+REPORT_PARTS = tuple(DEFAULTS["report"]["parts"])
 
 # By severity, grouped by law, by the page of the ESIA report that is quoted, grouped by topic.
 FINDING_ORDERS = ("severity", "law", "page", "topic")
@@ -141,7 +153,33 @@ def write_text_atomic(path: Path, text: str) -> None:
     encoding of the machine, which cannot hold every character and differs from the Mac's."""
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8")
+    for wait in (0.02, 0.05, 0.1, 0.2, 0.4):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:          # Windows: somebody is reading the file at this very moment
+            time.sleep(wait)
     os.replace(tmp, path)
+
+
+def parts_in_order(raw) -> list[str]:
+    """Every part of a report that can be moved, in the order `raw` gives them. A part it does
+    not name (a settings file from before the part was) takes its standard place."""
+    order: list[str] = []
+    for k in raw if isinstance(raw, list) else []:
+        if isinstance(k, str) and k in REPORT_PARTS and k not in order:
+            order.append(k)
+    for i, k in enumerate(REPORT_PARTS):
+        if k not in order:
+            order.insert(min(i, len(order)), k)
+    return order
+
+
+def report_parts(settings: dict) -> list[str]:
+    """The parts a report is written with, in their order, between the front page and the method."""
+    report = settings.get("report") or {}
+    left = report.get("left_out") or []
+    return [k for k in parts_in_order(report.get("parts")) if k not in left]
 
 
 def _sanitise(s: dict) -> dict:
@@ -162,9 +200,12 @@ def _sanitise(s: dict) -> dict:
             llm[k] = d["llm"][k]
     for k in d["org"]:
         org[k] = str(org.get(k) or "")
-    for k in ("pdf_after_run", "count_contents"):
+    for k in ("pdf_after_run", "compare_undetermined", "count_contents"):
         if not isinstance(s["report"].get(k), bool):
             s["report"][k] = d["report"][k]
+    s["report"]["parts"] = parts_in_order(s["report"].get("parts"))
+    left = s["report"].get("left_out")
+    s["report"]["left_out"] = [k for k in s["report"]["parts"] if isinstance(left, list) and k in left]
     if s["report"].get("finding_order") not in FINDING_ORDERS:
         s["report"]["finding_order"] = d["report"]["finding_order"]
     if s["documents"].get("language") not in lang.ALL:
@@ -245,14 +286,25 @@ def keep_logo(source: Path | None) -> str:
         tmp.write_bytes(picture)
         os.replace(tmp, target)
         name = target.relative_to(ROOT).as_posix()
+    _store("org", {"logo_path": name})
+    return name
+
+
+def save_report(**changes) -> None:
+    """Write choices about the report to the settings file at once, as the logo is. Nothing that
+    stands unsaved on the Settings tab goes with them."""
+    _store("report", changes)
+
+
+def _store(section: str, changes: dict) -> None:
+    """Change some settings of one section in the file, and nothing else in it."""
     try:
         user = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         user = {}
     user = user if isinstance(user, dict) else {}
-    user["org"] = {**(user["org"] if isinstance(user.get("org"), dict) else {}), "logo_path": name}
+    user[section] = {**(user[section] if isinstance(user.get(section), dict) else {}), **changes}
     save_settings(user)
-    return name
 
 
 def model_for(settings: dict, role: str) -> str:

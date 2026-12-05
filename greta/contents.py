@@ -2,7 +2,7 @@
 
 A model that can read pictures is shown every page and asked, once, what is there. Nothing of
 this takes part in the analysis: the counts describe the form of a report and say nothing of its
-quality. It is a choice under Settings, off unless the user turns it on.
+quality. It is a choice on the Reporting setup tab, off unless the user turns it on.
 
 What a model said of a file is kept beside the file's text, one file for each model and
 instruction, so that a page is asked about once. Pages whose answer cannot be used are not

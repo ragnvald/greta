@@ -105,6 +105,9 @@ QProgressBar::chunk {{ background: {PRIMARY}; border-radius: 3px; }}
 #outcome QLabel {{ background: transparent; }}
 #outcomeHead {{ font-size: 17px; font-weight: 700; }}
 #boxSub {{ color: {PRIMARY_DARK}; font-weight: 600; padding: 0 2px 2px 2px; }}
+/* Reporting setup: the parts of a report as lines that can be dragged, between two that stay put. */
+#partList {{ background: transparent; border: none; outline: none; }}      /* the lines are drawn by gui.PartLine */
+QLabel#fixedPart {{ background: {HEAD}; color: {MUTED}; border: 1px solid {LINE}; border-radius: 5px; padding: 5px 10px; }}
 QSplitter::handle {{ background: {LINE}; }}
 """
 

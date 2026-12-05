@@ -6,10 +6,12 @@ environmental and social impact assessment (ESIA/EIA) against the law.</p>
 
 <a name="tabs"></a>
 <h2>The tabs at a glance</h2>
-<p>The window has six tabs. The first three are the work, from left to right: <b>Documents → Analysis → Results</b>.</p>
+<p>The window has seven tabs. The work goes from <b>Documents</b> through <b>Analysis</b> to <b>Results</b>.
+<b>Reporting setup</b>, between the first two, is where you choose what a report holds; it can be left as it is.</p>
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>Tab</th><th>What it looks like</th><th>What you do there</th></tr>
 <tr><td><b>Documents</b></td><td><a href="img/gui_documents.png"><img src="img/thumb/gui_documents.png" width="250"></a></td><td>Add the laws and the ESIA reports, and tick what is to be compared.<br><a href="#documents">Section 3</a></td></tr>
+<tr><td><b>Reporting setup</b></td><td><a href="img/gui_reporting.png"><img src="img/thumb/gui_reporting.png" width="250"></a></td><td>Choose the parts of the report, drag them into the order you want, and make the choices that change how long a run takes.<br><a href="#setup">Section 8</a></td></tr>
 <tr><td><b>Analysis</b></td><td><a href="img/gui_analysis_done.png"><img src="img/thumb/gui_analysis_done.png" width="250"></a></td><td>See how long it will take, run it, and follow what is done and what is left.<br><a href="#analysis">Section 4</a></td></tr>
 <tr><td><b>Results</b></td><td><a href="img/gui_results.png"><img src="img/thumb/gui_results.png" width="250"></a></td><td>Read the findings of one report at a time, and write the report as PDF or Word.<br><a href="#results">Section 5</a></td></tr>
 <tr><td><b>Conversation</b></td><td><a href="img/gui_conversation.png"><img src="img/thumb/gui_conversation.png" width="250"></a></td><td>Ask about the reports in your own words; quotations open their page. <b>A trial.</b><br><a href="#conversation">Section 6</a></td></tr>
@@ -66,8 +68,9 @@ the laws, the “Riverbend Solar Farm”, the companies and the findings are inv
 <tr><td>7. Summary</td><td>Writes a short description of the project.</td></tr>
 <tr><td>8. Applicability filter</td><td>Decides, from those project characteristics, which requirements this project triggers (a hotel on public water does not trigger the rules on water licences). What it sets aside is looked at once more against the report's own words: where the report shows that the project has what the requirement is about, it is compared after all, apart from the others.</td></tr>
 <tr><td>9. Gap analysis</td><td>Each requirement that applies is checked and marked <b>covered</b>, <b>partial</b> or <b>missing</b>. So is one for
-which it could not be decided whether it applies; its finding is kept apart and counted in no figure. A duty to do something is compared with the most relevant commitments and statements. A requirement about what the report must <b>contain</b> (that something is described, mapped or assessed) is <a href="#content">looked up in the report's own text</a>.</td></tr>
-<tr><td>10. Tables, maps and pictures</td><td>Only when you have asked for it under Settings (see <a href="#counting">Tables, maps and pictures</a>): a model that can read pictures counts what is on every page of each ESIA report. It takes no part in the analysis.</td></tr>
+which it could not be decided whether it applies, unless you have switched that off on the <a href="#setup">Reporting
+setup</a> tab; its finding is kept apart and counted in no figure. A duty to do something is compared with the most relevant commitments and statements. A requirement about what the report must <b>contain</b> (that something is described, mapped or assessed) is <a href="#content">looked up in the report's own text</a>.</td></tr>
+<tr><td>10. Tables, maps and pictures</td><td>Only when you have asked for it on the Reporting setup tab (see <a href="#counting">Tables, maps and pictures</a>): a model that can read pictures counts what is on every page of each ESIA report. It takes no part in the analysis.</td></tr>
 <tr><td>Report</td><td>Produces a PDF (and, on request, a Word file) with the findings and their sources.</td></tr>
 </table>
 <p><b>Preparation is general; analysis is per project.</b> Reading a law does not depend on any ESIA. It is the
@@ -77,7 +80,8 @@ is read, and it is compared with the laws that are already prepared.</p>
 <p>You do not have to start the two parts separately. <b>Run analysis</b> first reads any ticked law that is not ready
 and then analyses the ESIAs. With <b>Analyse the ESIA reports</b> unticked under “What to run” it does the first part
 alone, for example when the laws are in place but no ESIA has arrived yet.</p>
-<p>The work follows the first three tabs from left to right: <b>Documents → Analysis → Results</b>. GRETA opens on
+<p>The work goes from left to right: <b>Documents → Analysis → Results</b>. The tab <b>Reporting setup</b> arranges the
+report and can be left as it is. GRETA opens on
 Documents, or on Settings while no model is chosen. At the foot of the Documents and the Analysis tab a line marked <b>Next step</b> says what to do now, and
 its button takes you to the tab where it is done. <b>Settings</b> is used once, before the first run.</p>
 <p>Every tab opens with a box in a thin green frame, on the line under the tabs. It says what the page is for and
@@ -237,48 +241,15 @@ afterwards. Without Tesseract and without a model that reads pictures GRETA work
 and the report says which.</p>
 <p>A document that is scanned from the first page to the last is read the same way, page by page. Expect more misread
 words than in a typed document.</p>
-<h3>The report: your organisation, and the PDF</h3>
+<h3>Your organisation, on the report</h3>
 <p>The front page of every report shows the reviewing institution, the department, the country, the name of the
 reviewer (“Reviewed by”) and the logo. The foot of each page shows the footer text, or the institution's name if there is
 none.</p>
 <p><b>Choose logo…</b> takes a picture (PNG or JPG) and shows it. GRETA keeps its own copy in the working folder, as
 it does with the documents you add, so the file you chose it from can be moved or deleted afterwards, and the logo
 goes along when the working folder is moved to another computer. <b>Remove logo</b> takes it away again.</p>
-<p><b>Write a PDF report for each ESIA when it has been analysed</b> is ticked from the start: when a run has come
-through to the end, it saves a PDF in the <i>reports</i> folder for each ticked ESIA with findings. A run that is
-stopped, or ends on an error, writes none. Without the tick the findings are on the Results tab, and the
-report can be written from there, as PDF or Word.</p>
-<a name="counting"></a>
-<p><b>Count tables, maps and pictures in the ESIA reports</b> is not ticked from the start. With the tick, a run ends
-by showing a model a picture of every page of each ticked ESIA report and asking how many tables, maps, photographs
-and figures (charts, diagrams and drawings) are on it. The report then has a table of the counts, under <b>The
-documents read</b>. They describe the form of the assessment; they change no finding and say nothing of its quality.</p>
-<ul>
-<li>The model asked is the one that reads the documents, and it must be able to read pictures. One that cannot is
-shown a test picture, fails it, and nothing is counted; the log says so, and the rest of the run is as it would have
-been. If the model stops answering part way, the count stops there with a warning, the pages already counted are kept,
-and the run is completed with its reports.</li>
-<li>It is one question for every page, and so takes time, and costs money with a paid service. The estimate on the
-Analysis tab shows it as step 10. On one computer with a model of 36 billion parameters it took about three seconds
-a page.</li>
-<li>The pictures of the pages go to the address under Settings, as the text does.</li>
-<li>A page is asked about once, and the answer is kept with the file. Analysing a report again does not count it
-again; another model for reading the documents does.</li>
-<li>A table that runs over several pages counts on each of them, and forms and lists in annexes count as tables. How
-far the counting has been tried is said in the report, beside the counts.</li>
-</ul>
-<a name="order"></a>
-<p><b>Order of findings</b> decides how the findings follow each other in the report and on the Results tab. They are
-always taken by status first: missing, then partial, then covered. Within each status:</p>
-<table class="grid" cellspacing="0" cellpadding="6">
-<tr><th>Choice</th><th>The findings of one status</th></tr>
-<tr><td>By severity (from the start)</td><td>Those marked <b>check quote</b> or <b>quote not visible</b> first, then high, medium and low severity; those of one severity law by law, in the order of the pages of each law.</td></tr>
-<tr><td>Grouped by law</td><td>Under a heading for each law, the laws by their titles, in the order of the pages of each law.</td></tr>
-<tr><td>By page in the ESIA report</td><td>In the order of the first page of the ESIA report that they quote. Those without a quotation, as most missing ones are, come after them, law by law.</td></tr>
-<tr><td>Grouped by topic</td><td>Under a heading for each topic; those of one topic law by law and page by page.</td></tr>
-</table>
-<p>In the last three choices a marked finding stands where its law, page or topic puts it. The marks are shown all the
-same. Choosing another order analyses nothing again: save the settings and export the report anew.</p>
+<p>Which parts a report has and in which order, the order of the findings, whether a run writes the PDF, and the
+count of tables, maps and pictures are chosen on the <a href="#setup">Reporting setup</a> tab.</p>
 <p><b>Save settings</b>, in the box at the top of the page, stores everything else. Nothing but the logo is saved
 until you press it.</p>
 
@@ -484,7 +455,7 @@ them. While a part is open, the line under the table says in words what each but
 only a picture of text have been read, how many are waiting and how long they are expected to take. When a model reads
 them, the table counts its requests, two for every page; when Tesseract does, it counts pages. A document without
 scanned pages has nothing to do in this step. A last step, <b>Tables, maps and pictures</b> (step 10), is in the table
-only when the count is ticked under Settings.</p>
+only when the count is ticked on the <a href="#setup">Reporting setup</a> tab.</p>
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>Column</th><th>Meaning</th></tr>
 <tr><td>Done so far</td><td>For how many of the ticked laws or ESIA reports the step is finished, and what it gave:
@@ -600,7 +571,7 @@ rows</b> takes every row that is shown. The rows are copied with their headings 
 a spreadsheet or a mail as a table, and into a plain text editor as text with a tab between the columns.</td></tr>
 </table>
 <p>The findings are listed by status, and within a status as chosen under <a href="#order">Order of findings</a> on the
-Settings tab.</p>
+Reporting setup tab.</p>
 <p>Writing a report again for the same ESIA replaces the earlier file of the same kind (PDF or Word). Rename or copy
 a report you have edited, and close an open PDF before you export again.</p>
 <p>The upper box shows the language the documents were read as, the project facts, the summary and the totals. If it starts with a line in bold beginning “Note. This analysis is not complete” or “Note. This analysis is out of date”, run the analysis again before using the findings: something was not compared, or a law, the instructions, the language or the reading of scanned pages has changed since. The table lists one requirement per row:</p>
@@ -735,7 +706,70 @@ on how the model is instructed, and whoever reads the report should know.</p>
 
 <a name="report"></a>
 <h2>8. The PDF report, page by page</h2>
-<p>The report is written for someone who has not used GRETA. The first four pages stand upright: the front page, a page about GRETA and how to read the report, the project overview and the result at a glance. Everything after them is tables, on landscape pages.</p>
+<p>The report is written for someone who has not used GRETA. As it is set up from the start, the first four pages stand upright: the front page, a page about GRETA and how to read the report, the project overview and the result at a glance. Everything after them is tables, on landscape pages. The parts and their order can be changed; the section numbers below are those of the standard setup.</p>
+
+<a name="setup"></a>
+<h3>Choosing the parts and their order: the Reporting setup tab</h3>
+<p class="pic"><a href="img/gui_reporting.png"><img src="img/thumb/gui_reporting.png" width="520"></a><br><span class="hint">Click the picture to enlarge it</span></p>
+<p>The left side of the tab shows the report as it will be, part by part. <b>Drag a part</b> to move it: take hold of its
+line and drag it up or down. A green line between two other parts shows where it will be put in when you let go; the
+others move to make room, and none is replaced. <b>Move up</b> and <b>Move down</b> do the same for the
+highlighted part. <b>Untick</b> a part to write the reports without it. The sections are numbered as they then follow
+each other, and what the report says of its own sections follows. <b>Standard setup</b> brings back every part in the
+standard order.</p>
+<ul>
+<li>The <b>front page</b> is always first and <b>Method and limitations</b> always last. Neither can be left out, and
+so a report never goes without the note that its analysis is not complete.</li>
+<li>Method and limitations names the parts the report was set up without. A report without <b>Result at a glance</b>
+says there what that part would have said about how far the figures can be taken.</li>
+<li>A part with nothing to say, such as general duties where there are none, is not written.</li>
+<li>Every choice on the tab is stored at once. It holds for the reports written from then on: those a run writes when
+it ends, and those you export on the Results tab. The Results tab shows all findings whatever the report leaves out.</li>
+</ul>
+<p>The right side holds the choices about what goes into the parts. Two of them change what a run does, and so how long
+it takes. Under each, the tab says what it would take for the documents that are ticked. While a run goes on these two
+cannot be changed.</p>
+<p><b>Compare these requirements with the report too</b>, under <b>Applicability undetermined</b>, is ticked from the
+start: a requirement it could not be decided about is compared all the same and listed apart. Without the tick it is
+listed only, and the run asks the model less. Comparisons already made are kept, also when you take the tick away; only
+<b>Analyse again</b> then does the analysis without them. Ticking it later makes the comparison due, and the next run
+does what is missing. Leaving the part out of the report does not by itself stop the comparison.</p>
+<a name="counting"></a>
+<p><b>Count tables, maps and pictures in the ESIA reports</b> is not ticked from the start. With the tick, a run ends
+by showing a model a picture of every page of each ticked ESIA report and asking how many tables, maps, photographs
+and figures (charts, diagrams and drawings) are on it. The report then has a table of the counts, under <b>The
+documents read</b>. They describe the form of the assessment; they change no finding and say nothing of its quality.</p>
+<ul>
+<li>The model asked is the one that reads the documents, and it must be able to read pictures. One that cannot is
+shown a test picture, fails it, and nothing is counted; the log says so, and the rest of the run is as it would have
+been. If the model stops answering part way, the count stops there with a warning, the pages already counted are kept,
+and the run is completed with its reports.</li>
+<li>It is one question for every page, and so takes time, and costs money with a paid service. The estimate on the
+Analysis tab shows it as step 10. On one computer with a model of 36 billion parameters it took about three seconds
+a page.</li>
+<li>The pictures of the pages go to the address under Settings, as the text does.</li>
+<li>A page is asked about once, and the answer is kept with the file. Analysing a report again does not count it
+again; another model for reading the documents does.</li>
+<li>A table that runs over several pages counts on each of them, and forms and lists in annexes count as tables. How
+far the counting has been tried is said in the report, beside the counts.</li>
+</ul>
+<a name="order"></a>
+<p><b>Order of findings</b> decides how the findings follow each other in the report and on the Results tab. They are
+always taken by status first: missing, then partial, then covered. Within each status:</p>
+<table class="grid" cellspacing="0" cellpadding="6">
+<tr><th>Choice</th><th>The findings of one status</th></tr>
+<tr><td>By severity (from the start)</td><td>Those marked <b>check quote</b> or <b>quote not visible</b> first, then high, medium and low severity; those of one severity law by law, in the order of the pages of each law.</td></tr>
+<tr><td>Grouped by law</td><td>Under a heading for each law, the laws by their titles, in the order of the pages of each law.</td></tr>
+<tr><td>By page in the ESIA report</td><td>In the order of the first page of the ESIA report that they quote. Those without a quotation, as most missing ones are, come after them, law by law.</td></tr>
+<tr><td>Grouped by topic</td><td>Under a heading for each topic; those of one topic law by law and page by page.</td></tr>
+</table>
+<p>In the last three choices a marked finding stands where its law, page or topic puts it. The marks are shown all the
+same. Choosing another order analyses nothing again: export the report anew.</p>
+<p><b>Write a PDF report for each ESIA when it has been analysed</b> is ticked from the start: when a run has come
+through to the end, it saves a PDF in the <i>reports</i> folder for each ticked ESIA with findings. A run that is
+stopped, or ends on an error, writes none. Without the tick the findings are on the Results tab, and the
+report can be written from there, as PDF or Word.</p>
+
 
 <h3>Front page</h3>
 <table class="grid" cellspacing="0" cellpadding="4"><tr><td class="pic"><a href="img/report_cover.png"><img src="img/thumb/report_cover.png" width="300"></a><br><span class="hint">Click the picture to enlarge it</span></td></tr></table>

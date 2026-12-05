@@ -275,6 +275,7 @@ def shots(con):
     app = QApplication.instance() or QApplication([])
     theme.apply(app)
     gui.SettingsTab.AUTO_LIST = False        # the pictures show nothing of this computer's models
+    gui.ReportingTab.AUTO_COSTS = False      # …and what the choices take is set below, as for a larger report
     w = unseen(gui.MainWindow())
     w.resize(1250, 860)
     w.show()
@@ -328,7 +329,7 @@ def shots(con):
             "Preparing the laws — 1 of 5 laws to read; the other 4 are ready and are not read again.",
             "Requirements ← Mining and Quarrying Act 2019 (demo) (46 pieces of text)"))))
     a._log_line(a.log.toPlainText().splitlines()[-1])    # the log is hidden: its line says what happened last
-    tabs.setCurrentIndex(1)
+    tabs.setCurrentWidget(a)
     settle()
     w.stop_head.show()                           # Stop in the band at the top, as while a real run goes on
     settle()
@@ -379,8 +380,16 @@ def shots(con):
     for x in (a.step_label, a.bar):
         x.show()
 
-    for i, name in ((2, "results"), (4, "settings")):
-        tabs.setCurrentIndex(i)
+    setup = w.reporting
+    tabs.setCurrentWidget(setup)
+    settle()
+    setup.list.setCurrentRow(2)                  # a part highlighted: the buttons that move it are on
+    setup.cost_compare.setText(wording.cost_undetermined(2, 0, 4 * 60, "4 min"))
+    setup.cost_pages.setText(wording.cost_count(2, 214, "11 min"))
+    settle()
+    snap(w, "gui_reporting")
+    for page, name in ((w.results, "results"), (w.settings, "settings")):
+        tabs.setCurrentWidget(page)
         settle()
         snap(w, f"gui_{name}")
     from PySide6.QtCore import Qt

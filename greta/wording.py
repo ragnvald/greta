@@ -107,6 +107,50 @@ def step_label(step: str) -> str:
     return f"{STEP_NUMBER[step]}. {STEP_NAME[step]}"
 
 
+# The parts of a report. The front page is always first and "Method and limitations" always last;
+# those between are chosen and ordered on the "Reporting setup" tab (`config.REPORT_PARTS`). Every
+# part but "about" is a numbered section, numbered in the order the report has it, so no text
+# says a section's number by itself: it asks here.
+PART_NAMES = {"about": "About GRETA, how to read the report", "overview": "Project overview",
+              "result": "Result at a glance", "findings": "Findings", "general": "General and conditional duties",
+              "aside": "Set aside as not applicable", "undetermined": "Applicability undetermined",
+              "method": "Method and limitations"}
+SECTION_TITLES = {**PART_NAMES, "aside": "Requirements set aside as not applicable",
+                  "undetermined": "Applicability undetermined — for the reviewer to decide"}
+
+
+def section_numbers(parts) -> dict[str, int]:
+    """{part: its number} for a report with these parts, in this order, and the method after them."""
+    return {k: n for n, k in enumerate([p for p in parts if p not in ("about", "method")] + ["method"], 1)}
+
+
+STANDARD_NUMBERS = section_numbers(("overview", "result", "findings", "general", "aside", "undetermined"))
+
+
+def section(numbers: dict | None, key: str, sub: int = 0) -> str:
+    """'section 4', 'section 3.4', or '' where the report is written without that part. `numbers`:
+    those of the report (`section_numbers`); None for the standard setup."""
+    n = (STANDARD_NUMBERS if numbers is None else numbers).get(key)
+    return "" if n is None else f"section {n}.{sub}" if sub else f"section {n}"
+
+
+def see_section(numbers: dict | None, key: str, sub: int = 0) -> str:
+    """' (section 4)' after a mention of something, or nothing where the report is without the part."""
+    said = section(numbers, key, sub)
+    return f" ({said})" if said else ""
+
+
+def section_heading(numbers: dict | None, key: str) -> str:
+    return f"{(STANDARD_NUMBERS if numbers is None else numbers)[key]}. {SECTION_TITLES[key]}"
+
+
+def left_out_note(names: list[str]) -> str:
+    """Method section: the parts the reviewer chose to write the report without."""
+    if not names:
+        return ""
+    return f"This report was set up without {'this part' if len(names) == 1 else 'these parts'}: {'; '.join(names)}."
+
+
 LAW_BAND = "Preparing the laws · once per law — read now, reused for every ESIA"
 ESIA_BAND = "Analysing the ESIAs · once per ESIA — compared with the ticked laws"
 
@@ -496,7 +540,75 @@ AGAIN_HINT = ("Rarely needed. A law or an ESIA report you add or replace is noti
 LAWS_AGAIN_TIP = "Reads the ticked laws from the start, and stops there. You are asked to confirm first."
 ESIAS_AGAIN_TIP = ("Does every step for the ticked ESIA reports again. The laws are not read again. You are asked to "
                    "confirm first.")
-REPORT_BOX = "The report (your organisation, and the PDF)"       # the box on Settings
+REPORT_BOX = "Your organisation (on the report)"       # the box on Settings
+REPORT_BOX_NOTE = "Which parts a report has, and in which order, is chosen on the Reporting setup tab."
+
+# ------------------------------------------------------------------ the tab “Reporting setup”
+REPORT_TAB = "Reporting setup"
+PAGE_REPORTING = ("Set up the report",
+                  "Which parts a report has and in which order they come: drag a part to move it, and untick it to "
+                  "leave it out.",
+                  "Every choice is stored at once. It holds for the reports written from then on.")
+PARTS_BOX = "The report, part by part"
+PART_FRONT = "Front page  ·  always first"
+PART_LAST = "always last"
+PART_UP, PART_DOWN, PART_STANDARD = "Move up", "Move down", "Standard setup"
+PART_STANDARD_TIP = "Every part, in the standard order. The other choices stay as they are."
+PARTS_HINT = ("A part with nothing to say, such as general duties where there are none, is not written. The method and "
+              "limitations are in every report, and so is the note on an analysis that is not complete.")
+CHOICES_BOX = "Choices, and what they take"
+WHEN_ANALYSED = "When an ESIA has been analysed"
+LOG_REPORTING = "Reporting setup changed"
+COMPARE_UNDETERMINED = "Compare these requirements with the report too"
+COMPARE_UNDETERMINED_ABOUT = ("Where it could not be decided whether a requirement applies, it is compared all the same and "
+                              "listed apart. Without the tick it is only listed, and the analysis takes less time. "
+                              "Comparisons already made are kept. This holds for the analysis, also when the part is "
+                              "left out of the report.")
+CHOICES_BUSY = "The two choices that change the analysis can be changed when the run has ended."
+COST_WORKING = "Working out what this takes for what is ticked…"
+COST_UNKNOWN = "What this takes could not be worked out."
+
+
+PART_SHORT = {          # a line on each part in the list; the whole account is shown when the mouse rests on it
+    "about": "What GRETA is, and how the report is read.",
+    "overview": "The project as the ESIA report describes it.",
+    "result": "The figures, and in words where they come from.",
+    "findings": "What was compared: missing, partly addressed, covered.",
+    "general": "Duties that apply whatever the report says. Listed only.",
+    "aside": "What was judged not to concern the project, and why.",
+    "undetermined": "For you to decide whether these requirements apply.",
+    "method": "How the report was made, and what to be careful about.",
+}
+
+
+def part_row(number: int | None, key: str) -> str:
+    """A line of the list of parts. `number`: its section number, None where it has none."""
+    return f"{f'{number}   ' if number else ''}{PART_NAMES[key]}\n{PART_SHORT[key]}"
+
+
+def part_fixed_last(number: int) -> str:
+    return f"{number}   {PART_NAMES['method']}  ·  {PART_LAST}\n{PART_SHORT['method']}"
+
+
+def cost_undetermined(esias: int, unscreened: int, seconds: float, spent: str) -> str:
+    """Under the choice to compare the undetermined. `spent`: `seconds` in words."""
+    if not esias:
+        return "Tick an ESIA report on the Documents tab to see what this takes."
+    if seconds >= 1:
+        more = " More comes with the reports that are not screened yet." if unscreened else ""
+        return f"For what is ticked now: about {spent} of the model's time is left for it.{more}"
+    if unscreened:
+        return f"What it takes is known once the screening (step {STEP_NUMBER['applicability']}) has been done."
+    return "For what is ticked now: nothing is left to compare."
+
+
+def cost_count(esias: int, pages: int, spent: str) -> str:
+    """Under the choice to count what is on the pages."""
+    if not esias:
+        return "Tick an ESIA report on the Documents tab to see what this takes."
+    if not pages:
+        return "For what is ticked now: every page has been counted."
+    return f"For what is ticked now: {_counted(pages, 'page')} to count, about {spent}."
 COUNT_CONTENTS = "Count tables, maps and pictures in the ESIA reports"
 COUNT_CONTENTS_TIP = ("The model that reads the documents is shown a picture of every page, one question a page, after the "
                       "analysis. It must be a model that can read pictures. The pictures go where the text goes: to the "
@@ -511,7 +623,7 @@ def counts_of(t: dict) -> str:
 
 def count_blind(model: str) -> str:
     return (f"Tables, maps and pictures were not counted: the model {model} did not read the test picture. Choose a "
-            f"model that can read pictures for reading the documents, or turn the count off under Settings.")
+            f"model that can read pictures for reading the documents, or turn the count off on the {REPORT_TAB} tab.")
 
 
 def count_failed(model: str, error: str) -> str:
@@ -965,11 +1077,17 @@ def tried(language: str, name: str, looked: int, compared: int, guidance: bool =
     return out
 
 
-LOOKED_CAVEAT = ("Where a requirement asks what the report must contain, “covered” means that a passage of the report "
-                 "deals with the matter, not that it is dealt with well enough. Read the quoted passage: it can fail to "
-                 "show the matter, also where the finding is not marked “check quote”. “Missing” means that the passages "
-                 "found did not hold it; the pages looked at are given, and the matter can stand elsewhere in the report "
-                 "or in an annex that was not read. Section 7 says how little this has been tried.")
+def looked_caveat(numbers: dict | None = None) -> str:
+    """For the report: what "covered" and "missing" mean of a requirement about what it must contain."""
+    return ("Where a requirement asks what the report must contain, “covered” means that a passage of the report "
+            "deals with the matter, not that it is dealt with well enough. Read the quoted passage: it can fail to "
+            "show the matter, also where the finding is not marked “check quote”. “Missing” means that the passages "
+            "found did not hold it; the pages looked at are given, and the matter can stand elsewhere in the report "
+            f"or in an annex that was not read. {section(numbers, 'method').capitalize()} says how little this has "
+            "been tried.")
+
+
+LOOKED_CAVEAT = looked_caveat()
 
 
 CHECK_QUOTE = "check quote"              # the mark on a finding whose quote was doubted
@@ -1027,7 +1145,7 @@ def back_after_all(reason: str, quote: str, page: int) -> str:
     why = f" ({reason.rstrip('.')})" if reason else ""
     short = quote if len(quote) <= 160 else quote[:158].rsplit(" ", 1)[0] + "…"
     return (f"Set aside at first by the description of the project{why}, but the report says “{short}” (p.{page}), "
-            "so it is compared all the same.")
+            "so it is not set aside.")
 
 
 def looked_again(n: int, back: int) -> str:
@@ -1704,48 +1822,54 @@ def set_not_written(name: str, why: str) -> str:
 
 # Where the requirements of a law went when none of them was compared with a report: what is said
 # of one of them, and of several.
-IDLE_KINDS = {
-    "authority": ("binds only authorities", "bind only authorities"),
-    "outside": ("is an administrative duty an ESIA is not expected to answer",
-                "are administrative duties an ESIA is not expected to answer"),
-    "law": ("was set aside with the whole law as not applicable (section 5)",
-            "were set aside with the whole law as not applicable (section 5)"),
-    "na": ("was judged not to apply (section 5)", "were judged not to apply (section 5)"),
-    "general": ("is a general or conditional duty (section 4)", "are general or conditional duties (section 4)"),
-    "unclear": ("is undetermined (section 6)", "are undetermined (section 6)"),
-    "pending": ("has not been compared yet", "have not been compared yet"),
-}
+def idle_kinds(numbers: dict | None = None) -> dict[str, tuple[str, str]]:
+    aside, general, unclear = (see_section(numbers, k) for k in ("aside", "general", "undetermined"))
+    return {
+        "authority": ("binds only authorities", "bind only authorities"),
+        "outside": ("is an administrative duty an ESIA is not expected to answer",
+                    "are administrative duties an ESIA is not expected to answer"),
+        "law": (f"was set aside with the whole law as not applicable{aside}",
+                f"were set aside with the whole law as not applicable{aside}"),
+        "na": (f"was judged not to apply{aside}", f"were judged not to apply{aside}"),
+        "general": (f"is a general or conditional duty{general}", f"are general or conditional duties{general}"),
+        "unclear": (f"is undetermined{unclear}", f"are undetermined{unclear}"),
+        "pending": ("has not been compared yet", "have not been compared yet"),
+    }
+
+
+IDLE_KINDS = idle_kinds()
 
 IDLE_HEADING = "Selected, but nothing was compared with this report:"
 
 
-def compared_against(selected: int, idle: int, guides: int = 0, guides_idle: int = 0) -> str:
+def compared_against(selected: int, idle: int, guides: int = 0, guides_idle: int = 0,
+                     numbers: dict | None = None) -> str:
     """The front page of the report: the laws of the review, and the guidelines and standards."""
     def some(n, left, one, many):
         what = one if n == 1 else many
         return f"{n} {what}" if not left else f"{n - left} of {n} selected {what}"
     parts = ([some(selected, idle, "law or regulation", "laws and regulations")] if selected or not guides else []) \
         + ([some(guides, guides_idle, "guideline or standard", "guidelines and standards")] if guides else [])
-    where = "see section 7" if idle or guides_idle else "listed in section 7"
+    where = f"{'see' if idle or guides_idle else 'listed in'} {section(numbers, 'method')}"
     return f"{' and '.join(parts)} ({where})"
 
 
-def nothing_compared_note(names: list[str], selected: int, guides: bool = False) -> str:
+def nothing_compared_note(names: list[str], selected: int, guides: bool = False, numbers: dict | None = None) -> str:
     """For the report's result at a glance: selected laws that left no trace in the findings. `guides`:
     guidelines or standards were selected too, so "laws" would not name them all."""
     one = len(names) == 1
     what = "selected documents" if guides else "selected laws"
     return (f"Nothing from {len(names)} of the {selected} {what} was compared with this report: "
             f"{'; '.join(names)}. {'It adds' if one else 'They add'} nothing to the figures here, which is no sign "
-            f"that the report meets {'it' if one else 'them'}. Section 7 says why.")
+            f"that the report meets {'it' if one else 'them'}. {section(numbers, 'method').capitalize()} says why.")
 
 
-def idle_law(name: str, went: dict) -> str:
+def idle_law(name: str, went: dict, numbers: dict | None = None) -> str:
     """One law from which nothing was compared, and where its requirements went."""
     n = sum(went.values())
     if not n:
         return f"{name}: no requirement was read from it."
-    parts = [f"{went[k]} {said[went[k] != 1]}" for k, said in IDLE_KINDS.items() if went.get(k)]
+    parts = [f"{went[k]} {said[went[k] != 1]}" for k, said in idle_kinds(numbers).items() if went.get(k)]
     return f"{name}: of {n} requirement{'' if n == 1 else 's'} read, {', '.join(parts)}."
 
 
@@ -1760,7 +1884,12 @@ STANDING_TIP = ("Say whether the highlighted document is a law or regulation, or
 STANDING_BUSY = "What a document is read as cannot be changed while an analysis is running. Wait until it has finished."
 STANDING_TO = {"law": "Read as law or regulation", "guidance": "Read as guideline or standard"}
 GUIDE_MARK = "guideline or standard"         # beside the source of a row that comes from one
-GUIDE_HEADING = "3.4 Guidelines and standards"
+def guide_heading(numbers: dict | None = None) -> str:
+    """The heading of what came of the guidelines and standards, the fourth of the findings."""
+    return f"{(STANDARD_NUMBERS if numbers is None else numbers)['findings']}.4 Guidelines and standards"
+
+
+GUIDE_HEADING = guide_heading()
 GUIDES_USED = "Guidelines and standards used: "
 
 
@@ -1907,7 +2036,7 @@ def reads_as_guidance(title: str, advice: int, duty: int) -> str:
             f"Documents tab and press “{STANDING_BUTTON}”.")
 
 
-def guide_glance(g: dict) -> str:
+def guide_glance(g: dict, numbers: dict | None = None) -> str:
     """A report's result at a glance: what came of the guidelines and standards. `g` is the account
     `report.collect` gives of them."""
     c, n = g["counts"], g["selected"]
@@ -1918,8 +2047,10 @@ def guide_glance(g: dict) -> str:
             f"same filters ({g['authority']} asked of authorities only, {g['outside']} outside what an ESIA answers, "
             f"{g['na']} not applicable to this project, {g['general']} general or conditional, {g['unclear']} "
             f"undetermined), {compared} {'was' if compared == 1 else 'were'} compared with the report: "
-            f"{c['covered']} covered, {c['partial']} partial, {c['missing']} missing (section 3.4)"
-            f"{'; those of the undetermined are not among them (section 6)' if sum(g['uncertain'].values()) else ''}. "
+            f"{c['covered']} covered, {c['partial']} partial, {c['missing']} missing{see_section(numbers, 'findings', 4)}"
+            + (f"; those of the undetermined are not among them{see_section(numbers, 'undetermined')}"
+               if sum(g['uncertain'].values()) else "") + ". "
+            +
             f"A guideline or a standard recommends, or binds only those who have taken it on: a provision that is "
             f"missing is a recommendation the report does not follow, not a breach of the law. Whether it matters for "
             f"this project is for the reviewer to decide.")
@@ -1927,14 +2058,20 @@ def guide_glance(g: dict) -> str:
 
 NO_LAWS = ("No law or regulation was selected for this review: the report was compared with guidelines and standards "
            "only, so there are no figures for what the law requires.")
-GUIDE_INTRO = ("These provisions come from documents the reviewer has marked as guidelines or standards. Such a "
-               "document recommends, or binds only those who have taken it on, so nothing here is a requirement of "
-               "the law, and nothing here is counted in the figures of section 2. The statuses mean what they mean for "
-               "the laws: covered, partial, or missing from the report. The severity is the model's reading of how "
-               "much the matter weighs, not of how binding the document is.")
+def guide_intro(numbers: dict | None = None) -> str:
+    """Over what came of the guidelines and standards, among the findings."""
+    figures = f"of {section(numbers, 'result')}" if section(numbers, "result") else "for the laws"
+    return ("These provisions come from documents the reviewer has marked as guidelines or standards. Such a "
+            "document recommends, or binds only those who have taken it on, so nothing here is a requirement of "
+            f"the law, and nothing here is counted in the figures {figures}. The statuses mean what they mean for "
+            "the laws: covered, partial, or missing from the report. The severity is the model's reading of how "
+            "much the matter weighs, not of how binding the document is.")
 
 
-def guide_method(g: dict) -> str:
+GUIDE_INTRO = guide_intro()
+
+
+def guide_method(g: dict, numbers: dict | None = None) -> str:
     """Method section: how the guidelines and standards were read and narrowed down."""
     c = g["counts"]
     return (f"Documents marked as guidelines or standards were read in full, with an instruction of their own that "
@@ -1945,8 +2082,8 @@ def guide_method(g: dict) -> str:
             f"{'was' if g['na'] == 1 else 'were'} set aside as not applicable, {g['unclear']} "
             f"{'is' if g['unclear'] == 1 else 'are'} undetermined{uncertain_note(g['uncertain'])}, {g['general']} "
             f"{'is a general or conditional duty' if g['general'] == 1 else 'are general or conditional duties'}, and "
-            f"{c['covered'] + c['partial'] + c['missing']} were compared (section 3.4). They were sorted and compared "
-            f"in the same way as the requirements of the laws.")
+            f"{c['covered'] + c['partial'] + c['missing']} were compared{see_section(numbers, 'findings', 4)}. They were "
+            f"sorted and compared in the same way as the requirements of the laws.")
 
 
 def own_instructions_note(keys: list[str]) -> str:
@@ -1963,32 +2100,62 @@ def own_instructions_note(keys: list[str]) -> str:
 # ------------------------------------------------- what is undetermined, compared all the same
 UNCERTAIN_MARK = "uncertain whether it applies"
 UNCERTAIN_FILTER = "Uncertain whether it applies"
-UNCERTAIN_HEADING = "6. Applicability undetermined — for the reviewer to decide"
-UNCERTAIN_INTRO = ("For these requirements it is not settled whether they apply: the project description did not allow "
-                   "a decision, or the screening set them aside and the report’s own words speak against that, as the "
-                   "reason given with each says. Each was "
-                   "compared with the report all the same, apart from the others, so that the answer is at hand once "
-                   "the reviewer has decided. None of these findings is counted in section 2. One that is missing or "
-                   "partial is a gap only if the requirement applies to this project.")
+UNCERTAIN_HEADING = section_heading(None, "undetermined")
+
+
+def uncertain_intro(numbers: dict | None = None) -> str:
+    """Over the findings on the undetermined requirements."""
+    figures = f"is counted in {section(numbers, 'result')}" if section(numbers, "result") else "is counted in the figures"
+    return ("For these requirements it is not settled whether they apply: the project description did not allow "
+            "a decision, or the screening set them aside and the report’s own words speak against that, as the "
+            "reason given with each says. Each was "
+            "compared with the report all the same, apart from the others, so that the answer is at hand once "
+            f"the reviewer has decided. None of these findings {figures}. One that is missing or "
+            "partial is a gap only if the requirement applies to this project.")
+
+
+UNCERTAIN_INTRO = uncertain_intro()
 NOT_COMPARED_HEADING = "Not compared"
-NOT_COMPARED_INTRO = ("The project description did not allow a decision on whether these requirements apply. "
+NOT_COMPARED_INTRO = ("It is not settled whether these requirements apply. "
                       "They were not compared with the report.")
-RIGHT_OF_LINE = ("Left of the line: requirements compared with the report and counted. Right of it: requirements that "
-                 "are not counted (sections 4 to 6); those undetermined are compared apart, in section 6.")
-RIGHT_OF_LINE_PLAIN = ("Left of the line: requirements compared with the report. Right of it: requirements that "
-                       "were not compared (sections 4 to 6).")
+
+
+def right_of_line(numbers: dict | None, apart: bool) -> str:
+    """Under the counts of the result at a glance. `apart`: the undetermined requirements were compared."""
+    numbers = STANDARD_NUMBERS if numbers is None else numbers
+    n = sorted(numbers[k] for k in ("general", "aside", "undetermined") if k in numbers)
+    if not n:
+        where = ""
+    elif len(n) == 1:
+        where = f" (section {n[0]})"
+    elif len(n) > 2 and n[-1] - n[0] == len(n) - 1:
+        where = f" (sections {n[0]} to {n[-1]})"
+    else:
+        where = f" (sections {', '.join(map(str, n[:-1]))} and {n[-1]})"
+    if not apart:
+        return (f"Left of the line: requirements compared with the report. Right of it: requirements that "
+                f"were not compared{where}.")
+    there = section(numbers, "undetermined")
+    return (f"Left of the line: requirements compared with the report and counted. Right of it: requirements that "
+            f"are not counted{where}; those undetermined are compared apart, "
+            f"{'in ' + there if there else 'and are not listed in this report'}.")
+
+
+RIGHT_OF_LINE = right_of_line(None, True)
+RIGHT_OF_LINE_PLAIN = right_of_line(None, False)
 
 
 def uncertain_tally(c: dict) -> str:
     return f"{c['covered']} covered, {c['partial']} partial, {c['missing']} missing"
 
 
-def undetermined_further(unclear: int, c: dict) -> str:
+def undetermined_further(unclear: int, c: dict, numbers: dict | None = None) -> str:
     """The result at a glance: the requirements it could not be decided about, and what came of
     comparing them all the same. `c`: the findings on them, none for an analysis made before."""
     if not unclear:
         return "No requirement was left undetermined."
-    text = f"For a further {unclear} it could not be decided whether {'it applies' if unclear == 1 else 'they apply'} (section 6)."
+    text = (f"For a further {unclear} it could not be decided whether {'it applies' if unclear == 1 else 'they apply'}"
+            f"{see_section(numbers, 'undetermined')}.")
     compared = sum(c.values())
     if not compared:
         return text
@@ -2007,7 +2174,7 @@ def why_uncertain(reason: str) -> str:
     return f"Uncertain whether it applies: {reason}" if reason else "Uncertain whether it applies."
 
 
-# ------------------------------------------------------- the order of the findings, chosen under Settings
+# --------------------------------------------- the order of the findings, chosen on the Reporting setup tab
 ORDER_LABEL = "Order of findings"
 ORDER_LABELS = {"severity": "By severity", "law": "Grouped by law", "page": "By page in the ESIA report",
                 "topic": "Grouped by topic"}
@@ -2030,24 +2197,26 @@ HOW_FINDING = ("In a finding", "What it tells")
 HOW_PAGES = "Page numbers count the pages of the PDF file. The numbers printed on the pages can differ."
 
 
-def how_sections(guides: bool, general: bool, aside: bool, undetermined: bool, apart: bool) -> list[tuple[str, str]]:
-    """The parts the report has. `apart`: the undetermined requirements were compared all the same."""
-    rows = [("1 Project overview", "The project as the ESIA report describes it. What applies was judged from the "
-                                   "report’s account of the project, so see that it is right."),
-            ("2 Result at a glance", "The figures, and in words where they come from."),
-            ("3 Findings", "The requirements compared with the report: missing, then partly addressed, then covered."
-                           + (" Guidelines and standards follow, apart from the laws." if guides else ""))]
-    if general:
-        rows.append(("4 General and conditional duties", "Duties that apply whatever the report says, or only if "
-                                                         "something happens. Listed, not compared."))
-    if aside:
-        rows.append(("5 Set aside as not applicable", "What was judged not to concern the project, with the reason. "
-                                                      "Look through it: a wrong exclusion is itself a gap."))
-    if undetermined:
-        rows.append(("6 Applicability undetermined", "For you to decide whether these requirements apply."
-                     + (" Those that were compared are in none of the figures." if apart else "")))
-    return rows + [("7 Method and limitations", "How the report was made, the documents read, the language models, and "
-                                                "what to be careful about.")]
+PART_TEXT = {          # what a part holds: said in the report, and on the Reporting setup tab
+    "about": "What GRETA is, the parts of the report and how a finding reads.",
+    "overview": "The project as the ESIA report describes it. What applies was judged from the report’s account of the "
+                "project, so see that it is right.",
+    "result": "The figures, and in words where they come from.",
+    "findings": "The requirements compared with the report: missing, then partly addressed, then covered.",
+    "general": "Duties that apply whatever the report says, or only if something happens. Listed, not compared.",
+    "aside": "What was judged not to concern the project, with the reason. Look through it: a wrong exclusion is "
+             "itself a gap.",
+    "undetermined": "For you to decide whether these requirements apply.",
+    "method": "How the report was made, the documents read, the language models, and what to be careful about.",
+}
+
+
+def how_sections(keys: list[str], numbers: dict, guides: bool, apart: bool) -> list[tuple[str, str]]:
+    """The numbered parts the report has (`keys`, in its order). `guides`: guidelines or standards
+    were selected; `apart`: the undetermined requirements were compared all the same."""
+    more = {"findings": " Guidelines and standards follow, apart from the laws." if guides else "",
+            "undetermined": " Those that were compared are in none of the figures." if apart else ""}
+    return [(f"{numbers[k]} {PART_NAMES[k]}", PART_TEXT[k] + more.get(k, "")) for k in keys if k in numbers]
 
 
 def how_finding(looked: bool) -> list[tuple[str, str]]:
@@ -2068,8 +2237,14 @@ def how_finding(looked: bool) -> list[tuple[str, str]]:
 
 
 def order_about(order: str) -> str:
-    """Under the choice on the Settings tab."""
+    """Under the choice on the Reporting setup tab."""
     return f"{ORDER_TEXT[order]} {ORDER_ALSO}"
+
+
+def uncertain_skipped(n: int) -> str:
+    """A line of a run."""
+    return (f"{n} undetermined {'requirement is' if n == 1 else 'requirements are'} listed and not compared, as chosen "
+            f"on the {REPORT_TAB} tab")
 
 
 def uncertain_compared(n: int) -> str:

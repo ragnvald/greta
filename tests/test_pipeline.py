@@ -1459,3 +1459,104 @@ def test_an_answer_about_a_page_is_checked():
         assert contents.parse(bad) is None
     t = contents.totals({"1": good, "2": {**good, "tables": 0}, "3": "?"})
     assert (t["counted"], t["tables"], t["tables_pages"], t["maps"], t["maps_pages"]) == (2, 1, 1, 4, 2)
+
+
+def _unsure_about_waste(con, fake, monkeypatch) -> int:
+    """From here on the screen cannot decide about the waste requirement. → its number."""
+    waste = scalar(con, "SELECT id FROM requirements WHERE text LIKE '%hazardous waste%'")
+    plain = fake.__call__
+
+    def unsure(role, system, user, **kw):
+        out = plain(role, system, user, **kw)
+        if fake.calls[-1] == "applic":
+            out = {"results": [dict(r, applies="unclear", reason="no tank is described") if r["id"] == f"r{waste}" else r
+                               for r in out["results"]]}
+        return out
+    monkeypatch.setattr(llm, "call_json", unsure)
+    return waste
+
+
+def test_the_undetermined_are_compared_only_where_that_is_chosen(env, monkeypatch):
+    con, fake, tmp = env
+    assert run(con, eias=(), laws_only=True)[0]
+    waste = _unsure_about_waste(con, fake, monkeypatch)
+    listed = copy.deepcopy(SETTINGS)
+    listed["report"]["compare_undetermined"] = False
+    compared = lambda: {r[0] for r in con.execute("SELECT req_id FROM gaps WHERE eia_id=3")}
+    log = []
+    assert pipeline.Pipeline(con, listed, on_log=log.append).run([1, 2], [3])
+    assert waste not in compared() and any("listed and not compared" in line for line in log)
+    d = report.collect(con, 3, listed)
+    assert d["uncertain"] == [] and [u["req_id"] for u in report.not_compared(d)] == [waste] and not d["incomplete"]
+    assert pipeline.estimate(con, [1, 2], [3], listed).esias_todo == 0
+
+    # chosen again: the comparison is due, and what it takes is said whatever is chosen
+    assert pipeline.estimate(con, [1, 2], [3], SETTINGS).esias_todo == 1
+    cost = pipeline.choice_costs(con, [1, 2], [3], listed)
+    assert cost["esias"] == 1 and cost["unscreened"] == 0 and cost["undetermined_seconds"] > 0
+    assert cost["pages"] == len(PAGES["shaE"])
+    assert pipeline.Pipeline(con, SETTINGS).run([1, 2], [3]) and waste in compared()
+
+    # turned off afterwards, nothing is due and nothing is discarded
+    fake.calls.clear()
+    assert pipeline.estimate(con, [1, 2], [3], listed).esias_todo == 0
+    assert pipeline.Pipeline(con, listed).run([1, 2], [3]) and fake.calls == [] and waste in compared()
+    assert pipeline.choice_costs(con, [1, 2], [3], listed)["undetermined_seconds"] == 0
+    # an analysis done from the start follows the choice
+    assert pipeline.Pipeline(con, listed).run([1, 2], [3], force=True) and waste not in compared()
+    assert pipeline.estimate(con, [1, 2], [3], listed).esias_todo == 0
+
+
+def _written(con, tmp, monkeypatch, parts=None, left_out=()):
+    """The report of ESIA 3 set up so → (what was collected, the PDF's pages as text, and which are
+    upright, the headings of the Word file)."""
+    import pymupdf
+    from docx import Document
+    chosen = copy.deepcopy(SETTINGS)
+    chosen["report"].update(parts=list(parts or config.REPORT_PARTS), left_out=list(left_out))
+    monkeypatch.setattr(report, "load_settings", lambda: chosen)
+    pdf = pymupdf.open(report.build_pdf(con, 3, tmp / "set.pdf"))
+    pages = [" ".join(p.get_text().split()) for p in pdf]
+    upright = [p.rect.height > p.rect.width for p in pdf]
+    word = Document(report.build_docx(con, 3, tmp / "set.docx"))
+    heads = [p.text for p in word.paragraphs if p.style.name == "Heading 1"]
+    return report.collect(con, 3, chosen), pages, upright, heads
+
+
+def test_a_report_is_written_with_the_parts_chosen_in_their_order(env, monkeypatch):
+    con, fake, tmp = env
+    assert run(con)[0]
+    order = ["result", "findings", "overview", "about", "general", "aside", "undetermined"]
+    d, pages, upright, heads = _written(con, tmp, monkeypatch, order, ["general"])
+    assert d["numbers"] == {"result": 1, "findings": 2, "overview": 3, "aside": 4, "undetermined": 5, "method": 6}
+    assert d["left_out"] == ["general"]
+    assert heads[1:] == ["1. Result at a glance", "2. Findings", "3. Project overview", "About GRETA",
+                         "4. Requirements set aside as not applicable", "6. Method and limitations"]
+    at = lambda words: next(i for i, p in enumerate(pages) if words in p and i)
+    found = [at("1. Result at a glance"), at("2. Findings"), at("3. Project overview"), at(wording.HOW_TO_READ),
+             at("4. Requirements set aside"), at("6. Method and limitations")]
+    assert found == sorted(found) and [upright[i] for i in found[:4]] == [True, False, True, True]
+    assert not upright[found[4]] and not upright[found[5]]
+    text = " ".join(pages)
+    assert "2.1 Missing" in text and "section 7" not in text and "General and conditional duties Law" not in text
+    assert "which this report does not list" in text and "(sections 4 and 5)" in text
+    assert "This report was set up without this part: General and conditional duties." in text
+    rows = report.how_to_read(d)[0][1]
+    assert [r[0] for r in rows] == ["1 Result at a glance", "2 Findings", "3 Project overview",
+                                    "4 Set aside as not applicable", "6 Method and limitations"]
+
+
+def test_a_report_of_the_front_page_and_the_method_keeps_what_the_reader_must_know(env, monkeypatch):
+    con, fake, tmp = env
+    assert run(con)[0]
+    d, pages, upright, heads = _written(con, tmp, monkeypatch, left_out=config.REPORT_PARTS)
+    assert d["numbers"] == {"method": 1} and heads[1:] == ["1. Method and limitations"]
+    assert upright[0] and not any(upright[1:]) and "1. Method and limitations" in pages[1]
+    text = " ".join(pages)
+    for said in ("listed in section 1", "This report was set up without these parts", "Project overview; Result at a glance",
+                 "Covered (2): the report contains a commitment", "Indicative coverage is"):
+        assert said in text, said
+    assert "lists the requirements the ESIA does not answer" not in pages[0]
+    # with the result in the report, the method does not say it a second time
+    d, pages, _upright, _heads = _written(con, tmp, monkeypatch)
+    assert report.moved_to_method(d) == [] and " ".join(pages).count("Indicative coverage is") == 1

@@ -8,12 +8,14 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from . import __version__, contents, extract, instructions, lang, lawtext, pdf_text, wording
-from .config import FINDING_ORDERS, GUIDANCE, REPORTS_DIR, load_settings, logo_file, model_for
+from .config import (FINDING_ORDERS, GUIDANCE, REPORTS_DIR, load_settings, logo_file, model_for, parts_in_order,
+                     report_parts)
 from .db import noted_model
 from .extract import PROFILE_LABELS
 from .gap import LAW_REASON_PREFIX as LAW_PREFIX
 
 STATUS_ORDER = {"missing": 0, "partial": 1, "covered": 2}
+UPRIGHT = ("about", "overview", "result")      # parts on upright pages; the others are tables, on landscape pages
 SEV_ORDER = {"high": 0, "medium": 1, "low": 2}
 STATUS_COLORS = {"missing": "#C0392B", "partial": "#E0A100", "covered": "#2E8B57", "n/a": "#7F8C8D"}
 QUOTES_SHOWN = 3          # of the evidence of one finding
@@ -29,7 +31,7 @@ FACT_LABELS = [
 
 def in_order(findings: list[dict], order: str) -> list[dict]:
     """The findings as the report and the Results tab show them: always by status, then as chosen
-    under Settings (`order`, one of `FINDING_ORDERS`). What the choice leaves level follows law by
+    on the Reporting setup tab (`order`, one of `FINDING_ORDERS`). What the choice leaves level follows law by
     law, and in the order the requirements stand in each law."""
     def quoted(f):                       # the first page of the ESIA among the quotes that are shown
         return min((e["page"] for e in f["evidence"][:QUOTES_SHOWN] if e.get("page")), default=None)
@@ -50,11 +52,25 @@ def group_of(order: str, f: dict) -> str:
     return ""
 
 
+def has_part(d: dict, key: str) -> bool:
+    """Is there anything for this part to say? The others are written whatever the analysis found."""
+    if key == "general":
+        return bool(d["general"])
+    if key == "aside":
+        return bool(d["not_applicable"] or d["laws_out"] or d["profile"])
+    if key == "undetermined":
+        return bool(d["undetermined"])
+    return True
+
+
+def written(d: dict) -> list[str]:
+    """The parts a report is written with after its front page, in their order."""
+    return [k for k in [*d["parts"], "method"] if has_part(d, k)]
+
+
 def how_to_read(d: dict) -> list[tuple[tuple[str, str], list[tuple[str, str]]]]:
     """The two tables of the page that says how the report is read: its parts, and a finding."""
-    aside = bool(d["not_applicable"] or d["laws_out"] or d["profile"])
-    parts = wording.how_sections(bool(d.get("guide")), bool(d["general"]), aside, bool(d["undetermined"]),
-                                 bool(d["uncertain"]))
+    parts = wording.how_sections(written(d), d["numbers"], bool(d.get("guide")), bool(d["uncertain"]))
     return [(wording.HOW_SECTIONS, parts), (wording.HOW_FINDING, wording.how_finding(bool(d.get("n_looked_all"))))]
 
 
@@ -206,7 +222,8 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
     documents = _documents(con, dict(doc), reading, [x["id"] for x in selected], {x["law"] for x in idle},
                            lang.get(code), by)
     roles, assumed = _model_roles(con, eia_id, [x["id"] for x in selected], settings, by if reading["ocr"] else "")
-    return {"doc": dict(doc), "documents": documents, "contents": _contents(dict(doc), reading, settings), "facts": facts, "profile": profile, "coords": coords, "summary": summ["text"] if summ else "",
+    chosen = report_parts(settings)              # the parts of the report as set up, in their order
+    d = {"doc": dict(doc), "documents": documents, "contents": _contents(dict(doc), reading, settings), "facts": facts, "profile": profile, "coords": coords, "summary": summ["text"] if summ else "",
             "findings": findings, "n_looked": n_looked,
             "guide": guide,                 # what came of the guidelines and standards; None when none was selected
             "n_looked_all": sum(1 for f in every if f["method"] == "report"), "n_compared_all": len(every),
@@ -222,7 +239,12 @@ def collect(con, eia_id: int, settings: dict | None = None) -> dict:
             "unseen_pages": sorted(hidden), "n_unseen": sum(1 for f in every if f["unseen"]),
             "reading": reading, "scanned_laws": scanned_laws, "own_instructions": [k for k in instructions.ORDER if k in own],
             "settings": settings, "date": dt.date.today().isoformat(),
-            "model_roles": roles, "models_assumed": assumed}
+            "model_roles": roles, "models_assumed": assumed,
+            "parts": chosen, "numbers": wording.section_numbers(chosen)}
+    # those chosen away that would have had something to say; the report names them
+    d["left_out"] = [k for k in parts_in_order((settings.get("report") or {}).get("parts"))
+                     if k != "about" and k not in chosen and has_part(d, k)]
+    return d
 
 
 # The steps a model does, with its role: on each law, and on the ESIA report.
@@ -390,6 +412,8 @@ GENERAL_INTRO = ("The laws that apply to this project also contain duties that n
                  "any are issued, to bear the cost if damage occurs, and rules on what applications and licences must "
                  "contain. They were not compared item by item. A reviewer may want one general commitment to "
                  "comply with each law.")
+ASIDE_INTRO = ("These requirements were screened out because the project's activities do not trigger them. "
+               "Review the reasons — a wrong exclusion is itself a gap.")
 PROFILE_INTRO = ("What the report says the project does and uses. The screening relied on these characteristics: if "
                  "one of them is wrong, requirements may have been set aside, or kept, wrongly.")
 
@@ -409,59 +433,38 @@ def with_km2(text: str) -> str:
     return _HA.sub(add, text or "")
 
 
-def glance_text(d: dict) -> list[str]:
-    """Plain-language reading of the result: where the total comes from, what
-    the statuses mean, and where the gaps concentrate."""
-    c, fu, fs = d["counts"], d["funnel"], d["findings"]
+def statuses_text(d: dict) -> str:
+    """What the three statuses mean, with their figures."""
+    c = d["counts"]
     compared = c["covered"] + c["partial"] + c["missing"]
-    n_laws = d["n_selected"]
-    p1 = (f"The total of {compared} requirements is what remains of the {fu['extracted']} requirements extracted from "
-          f"the {n_laws} selected laws after four filters: {fu['authority']} bind only authorities, {fu['outside']} are "
-          f"administrative duties an ESIA is not expected to answer (fees, formalities), {c['n/a']} do not apply to "
-          f"this project, and {d['n_general']} are general or conditional duties listed once in section 4. "
-          f"{wording.undetermined_further(d['unclear'], d['uncertain_counts'])} "
-          + wording.compared_how(compared, d.get("n_looked", 0), d["n_commitments"]))
-    p2 = (f"Covered ({c['covered']}): the report contains a commitment, or a statement that the thing is already "
-          f"in place, that answers the requirement. "
-          f"Partial ({c['partial']}): a related commitment exists but leaves out part of what the law asks, or is "
-          f"too vague to hold the proponent to. Missing ({c['missing']}): no commitment on the matter was found; "
-          f"the matter may still be handled in a permit or another document, so each one is a question to the "
-          f"proponent rather than proof of non-compliance.")
-    gaps = [f for f in fs if f["status"] != "covered"]
     looked = d.get("n_looked", 0)
     if looked and looked == compared:          # nothing was compared with commitments: say what was done
-        p2 = wording.looked_statuses(c)
-    g = d.get("guide")
-    laws = bool(n_laws or not g)               # a review against guidelines and standards only has no figures for laws
-    out = [p1, p2] if laws else [wording.NO_LAWS]
-    if d["idle"]:
-        out.insert(1, wording.nothing_compared_note([x["law"] for x in d["idle"]], n_laws + (g["selected"] if g else 0),
-                                                    bool(g)))
-    if d.get("n_looked_all", looked):
-        out.append(wording.LOOKED_CAVEAT)
+        return wording.looked_statuses(c)
+    return (f"Covered ({c['covered']}): the report contains a commitment, or a statement that the thing is already "
+            f"in place, that answers the requirement. "
+            f"Partial ({c['partial']}): a related commitment exists but leaves out part of what the law asks, or is "
+            f"too vague to hold the proponent to. Missing ({c['missing']}): no commitment on the matter was found; "
+            f"the matter may still be handled in a permit or another document, so each one is a question to the "
+            f"proponent rather than proof of non-compliance.")
+
+
+def finding_caveats(d: dict) -> list[str]:
+    """What the reader has to know to take the findings for what they are."""
+    out = []
+    if d.get("n_looked_all", d.get("n_looked", 0)):
+        out.append(wording.looked_caveat(d["numbers"]))
     if d.get("n_doubt"):
         out.append(wording.doubt_note(d["n_doubt"]))
-    if gaps:
-        high = [f for f in gaps if f["severity"] == "high"]
-        def top(key, n=3):
-            cnt: dict[str, int] = {}
-            for f in gaps:
-                cnt[f[key]] = cnt.get(f[key], 0) + 1
-            return sorted(cnt.items(), key=lambda kv: -kv[1])[:n]
-        laws = "; ".join(f"{k} ({v})" for k, v in top("law"))
-        topics = ", ".join(f"{k.replace('_', ' ')} ({v})" for k, v in top("topic"))
-        out.append(f"Of the {len(gaps)} missing or partial requirements, {len(high)} are rated high severity (a "
-                   f"missing permit, or risk of serious or irreversible harm) and should be read first. Most gaps "
-                   f"come from: {laws}. The topics with most gaps are {topics}.")
-    if laws:
-        out.append(f"Indicative coverage is {d['coverage']:.0f}% (covered = 1, partial = ½, of {compared}). It shows how "
-                   f"much of the applicable law the report speaks to, not how well the project will perform, and it "
-                   f"depends on which laws were selected for the run.")
-    if g:
-        out.append(wording.guide_glance(g))
-    caveat = wording.unread_caveat(d["reading"])
-    if caveat:
-        out.append(caveat + " Section 7 lists what was read.")
+    return out
+
+
+def page_caveats(d: dict, here: bool = False) -> list[str]:
+    """What the reader has to know about the pages and the instructions. `here`: said in the method
+    section itself, which lists what was read."""
+    out = []
+    unread = wording.unread_caveat(d["reading"])
+    if unread and not here:
+        out.append(f"{unread} {wording.section(d['numbers'], 'method').capitalize()} lists what was read.")
     by_model = wording.model_read_note(d["reading"])
     if by_model:
         out.append(by_model + " Such a page is marked “scanned page” where a finding quotes it.")
@@ -474,15 +477,69 @@ def glance_text(d: dict) -> list[str]:
     return out
 
 
+def coverage_text(d: dict) -> str:
+    c = d["counts"]
+    return (f"Indicative coverage is {d['coverage']:.0f}% (covered = 1, partial = ½, of "
+            f"{c['covered'] + c['partial'] + c['missing']}). It shows how much of the applicable law the report speaks "
+            f"to, not how well the project will perform, and it depends on which laws were selected for the run.")
+
+
+def glance_text(d: dict) -> list[str]:
+    """Plain-language reading of the result: where the total comes from, what
+    the statuses mean, and where the gaps concentrate."""
+    c, fu, fs, n = d["counts"], d["funnel"], d["findings"], d["numbers"]
+    compared = c["covered"] + c["partial"] + c["missing"]
+    n_laws = d["n_selected"]
+    listed = wording.section(n, "general")
+    p1 = (f"The total of {compared} requirements is what remains of the {fu['extracted']} requirements extracted from "
+          f"the {n_laws} selected laws after four filters: {fu['authority']} bind only authorities, {fu['outside']} are "
+          f"administrative duties an ESIA is not expected to answer (fees, formalities), {c['n/a']} do not apply to "
+          f"this project, and {d['n_general']} are general or conditional duties"
+          f"{f' listed once in {listed}' if listed else ', which this report does not list'}. "
+          f"{wording.undetermined_further(d['unclear'], d['uncertain_counts'], n)} "
+          + wording.compared_how(compared, d.get("n_looked", 0), d["n_commitments"]))
+    gaps = [f for f in fs if f["status"] != "covered"]
+    g = d.get("guide")
+    laws = bool(n_laws or not g)               # a review against guidelines and standards only has no figures for laws
+    out = [p1, statuses_text(d)] if laws else [wording.NO_LAWS]
+    if d["idle"]:
+        out.insert(1, wording.nothing_compared_note([x["law"] for x in d["idle"]], n_laws + (g["selected"] if g else 0),
+                                                    bool(g), n))
+    out += finding_caveats(d)
+    if gaps:
+        high = [f for f in gaps if f["severity"] == "high"]
+        def top(key, most=3):
+            cnt: dict[str, int] = {}
+            for f in gaps:
+                cnt[f[key]] = cnt.get(f[key], 0) + 1
+            return sorted(cnt.items(), key=lambda kv: -kv[1])[:most]
+        by_law = "; ".join(f"{k} ({v})" for k, v in top("law"))
+        topics = ", ".join(f"{k.replace('_', ' ')} ({v})" for k, v in top("topic"))
+        out.append(f"Of the {len(gaps)} missing or partial requirements, {len(high)} are rated high severity (a "
+                   f"missing permit, or risk of serious or irreversible harm) and should be read first. Most gaps "
+                   f"come from: {by_law}. The topics with most gaps are {topics}.")
+    if laws:
+        out.append(coverage_text(d))
+    if g:
+        out.append(wording.guide_glance(g, n))
+    return out + page_caveats(d)
+
+
 def findings_headings(d: dict) -> tuple[str, str, str]:
     """The three headings of the findings. "No commitment found" is not said of a requirement
     that was looked up in the report's text."""
-    missing = "3.1 Missing — not found in the report" if d.get("n_looked") else "3.1 Missing — no commitment found"
-    return missing, "3.2 Partially addressed", "3.3 Covered"
+    n = d["numbers"]["findings"]
+    missing = (f"{n}.1 Missing — not found in the report" if d.get("n_looked")
+               else f"{n}.1 Missing — no commitment found")
+    return missing, f"{n}.2 Partially addressed", f"{n}.3 Covered"
 
 
 def cover_intro(d: dict) -> str:
-    if not d.get("n_looked_all", d.get("n_looked")):
+    looked = d.get("n_looked_all", d.get("n_looked"))
+    if "findings" not in d["parts"]:             # a report without the findings does not promise a list of them
+        return ("This report is on a comparison of what the law requires of the project with what the ESIA commits to"
+                f"{' and contains' if looked else ''}.")
+    if not looked:
         return COVER_INTRO
     return ("This report compares what the law requires of the project with what the ESIA commits to and contains, "
             "and lists the requirements the ESIA does not answer, or answers only in part.")
@@ -539,15 +596,17 @@ def funnel_text(d: dict, examples: bool = True) -> list[str]:
     """Method section: how the requirements of the laws were narrowed down, and those of the
     guidelines and standards."""
     fu, g, out = d["funnel"], d.get("guide"), []
+    listed = wording.section(d["numbers"], "general")
+    general = (f"general or conditional duties listed in {listed} without comparison" if listed else
+               "general or conditional duties, which are not compared and are not listed in this report")
     if d["n_selected"] or not g:
         out.append(f"From the selected laws {fu['extracted']} requirements were extracted. {fu['authority']} bind only "
                    f"authorities and {fu['outside']} are operational or administrative duties an ESIA is not expected "
                    f"to answer{' (fees, formalities, trade rules)' if examples else ''}; these were left out. Of the rest, "
                    f"{d['counts']['n/a']} were set aside as not applicable to this project, {d['unclear']} are "
-                   f"undetermined{wording.uncertain_note(d['uncertain_counts'])} and {d['n_general']} are general or conditional duties listed in section 4 without "
-                   f"comparison.")
+                   f"undetermined{wording.uncertain_note(d['uncertain_counts'])} and {d['n_general']} are {general}.")
     if g:
-        out.append(wording.guide_method(g))
+        out.append(wording.guide_method(g, d["numbers"]))
     return out
 
 
@@ -562,8 +621,24 @@ def laws_text(d: dict) -> list[str]:
         out.append(wording.GUIDES_USED + "; ".join(guides))
     if d["idle"]:
         out.append(wording.IDLE_HEADING)
-        out += [wording.idle_law(named(x["law"], x["guide"]), x["went"]) for x in d["idle"]]
+        out += [wording.idle_law(named(x["law"], x["guide"]), x["went"], d["numbers"]) for x in d["idle"]]
     return out
+
+
+def moved_to_method(d: dict) -> list[str]:
+    """What the result at a glance would have said and no report goes without, for a report that
+    is set up without that part."""
+    if "result" in d["parts"]:
+        return []
+    laws = bool(d["n_selected"] or not d.get("guide"))
+    return (([statuses_text(d), coverage_text(d)] if laws else [wording.NO_LAWS])
+            + finding_caveats(d) + page_caveats(d, here=True))
+
+
+def chosen_away(d: dict) -> list[str]:
+    """Method section: which parts the report was set up without."""
+    note = wording.left_out_note([wording.PART_NAMES[k] for k in d["left_out"]])
+    return [note] if note else []
 
 
 def reading_text(d: dict) -> list[str]:
@@ -606,7 +681,7 @@ def cover_blocks(d: dict) -> list[tuple[str, list[tuple[str, str]]]]:
             ("Date of review", d["date"]),
             ("Documents read as", lang.get(d.get("language", lang.DEFAULT)).name),
             ("Compared against", wording.compared_against(d["n_selected"], len(d["idle"]) - idle_guides,
-                                                          g["selected"] if g else 0, idle_guides))]),
+                                                          g["selected"] if g else 0, idle_guides, d["numbers"]))]),
         ("Outcome at a glance", [
             ("Requirements compared", str(compared) if laws else ""),
             ("Covered / partial / missing", f"{c['covered']} / {c['partial']} / {c['missing']}" if laws else ""),
@@ -733,42 +808,46 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
         t = Table([[P(a, Sb), P(b, S)] for a, b in rows], colWidths=[50 * mm, 120 * mm])
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.lightgrey)]))
         story += [Paragraph(head, H2), t]
-    story += [PageBreak()]
+    numbers = d["numbers"]
+    H = lambda key: Paragraph(wording.section_heading(numbers, key), H1)
 
-    # ------------------------------------------------------------ pages 2 to 4, upright
+    # ------------------------------------------------------------ the parts on upright pages
     # What GRETA is and how its report is read, the project overview, and the result at a glance,
     # each on a page of its own: the facts in two columns, the counts in one row, and a page shrunk
     # only if it has more to say than it holds. (Two of them on one page meant shrinking nearly
-    # every report until it was hard to read.) Everything after them is tables, on landscape pages.
-    about = [Paragraph("About GRETA", H1), Paragraph(COVER_ABOUT, B), Paragraph(wording.HOW_TO_READ, H2)]
-    for heads, rows in how_to_read(d):
-        about += [table([[P(h, Sb) for h in heads]] + [[P(a, Sb), P(b, S)] for a, b in rows], [46, 124]),
-                  Spacer(1, 3 * mm)]
-    about += [Paragraph(escape(wording.ORDER_TEXT[d["finding_order"]]), B), Spacer(1, 1.5 * mm),
-              Paragraph(escape(wording.HOW_PAGES), B)]
+    # every report until it was hard to read.) The other parts are tables, on landscape pages.
+    def about_part():
+        flow = [Paragraph("About GRETA", H1), Paragraph(COVER_ABOUT, B), Paragraph(wording.HOW_TO_READ, H2)]
+        for heads, rows in how_to_read(d):
+            flow += [table([[P(h, Sb) for h in heads]] + [[P(a, Sb), P(b, S)] for a, b in rows], [46, 124]),
+                     Spacer(1, 3 * mm)]
+        return flow + [Paragraph(escape(wording.ORDER_TEXT[d["finding_order"]]), B), Spacer(1, 1.5 * mm),
+                       Paragraph(escape(wording.HOW_PAGES), B)]
 
-    page2 = [Paragraph("1. Project overview", H1)]
-    value = lambda k: with_km2(d["facts"][k]) if k == "area_size" else d["facts"][k]
-    wide_keys = ("project_name", "document_title", "purpose", "location")
-    wide = [(lbl, value(k)) for k, lbl in FACT_LABELS if k in d["facts"] and k in wide_keys]
-    small = [(lbl, value(k)) for k, lbl in FACT_LABELS if k in d["facts"] and k not in wide_keys]
-    if d["coords"]:
-        wide.append(("Coordinates found", "; ".join(f"{v} (p.{p})" for v, p in d["coords"][:5])))
-    rows, spans = [], []
-    for lbl, v in wide[:4]:                                   # long values: the full width
-        spans.append(("SPAN", (1, len(rows)), (3, len(rows))))
-        rows.append([P(lbl, Sb), P(v, S), "", ""])
-    for a in range(0, len(small), 2):                         # short values: two to a row
-        pair = small[a:a + 2] + [("", "")]
-        rows.append([P(pair[0][0], Sb), P(pair[0][1], S), P(pair[1][0], Sb), P(pair[1][1], S)])
-    for lbl, v in wide[4:]:
-        spans.append(("SPAN", (1, len(rows)), (3, len(rows))))
-        rows.append([P(lbl, Sb), P(v, S), "", ""])
-    if rows:
-        t = Table(rows, colWidths=[36 * mm, 49 * mm, 36 * mm, 49 * mm])
-        t.setStyle(TableStyle(grid.getCommands() + spans))
-        page2.append(t)
-    page2 += [Paragraph("Summary", H2), Paragraph(escape(with_km2(d["summary"]) or "No summary available."), B)]
+    def overview_part():
+        flow = [H("overview")]
+        value = lambda k: with_km2(d["facts"][k]) if k == "area_size" else d["facts"][k]
+        wide_keys = ("project_name", "document_title", "purpose", "location")
+        wide = [(lbl, value(k)) for k, lbl in FACT_LABELS if k in d["facts"] and k in wide_keys]
+        small = [(lbl, value(k)) for k, lbl in FACT_LABELS if k in d["facts"] and k not in wide_keys]
+        if d["coords"]:
+            wide.append(("Coordinates found", "; ".join(f"{v} (p.{p})" for v, p in d["coords"][:5])))
+        rows, spans = [], []
+        for lbl, v in wide[:4]:                                   # long values: the full width
+            spans.append(("SPAN", (1, len(rows)), (3, len(rows))))
+            rows.append([P(lbl, Sb), P(v, S), "", ""])
+        for a in range(0, len(small), 2):                         # short values: two to a row
+            pair = small[a:a + 2] + [("", "")]
+            rows.append([P(pair[0][0], Sb), P(pair[0][1], S), P(pair[1][0], Sb), P(pair[1][1], S)])
+        for lbl, v in wide[4:]:
+            spans.append(("SPAN", (1, len(rows)), (3, len(rows))))
+            rows.append([P(lbl, Sb), P(v, S), "", ""])
+        if rows:
+            t = Table(rows, colWidths=[36 * mm, 49 * mm, 36 * mm, 49 * mm])
+            t.setStyle(TableStyle(grid.getCommands() + spans))
+            flow.append(t)
+        return flow + [Paragraph("Summary", H2),
+                       Paragraph(escape(with_km2(d["summary"]) or "No summary available."), B)]
 
     def tally(c, na, unclear, general, bar=True):
         """The counts in one row, under a bar that shows their shares."""
@@ -782,35 +861,35 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
             x += w
         heads = ["Covered", "Partial", "Missing", "Total compared", "Not applicable", "Undetermined", "General / conditional"]
         nums = [c["covered"], c["partial"], c["missing"], compared, na, unclear, general]
-        t = Table([[P(h, Sb) for h in heads], [P(n, Sb if i == 3 else S) for i, n in enumerate(nums)]], colWidths=[w * mm for w in (22, 20, 21, 24, 25, 31, 27)])
+        t = Table([[P(h, Sb) for h in heads], [P(n, Sb if i == 3 else S) for i, n in enumerate(nums)]],
+                  colWidths=[w * mm for w in (22, 20, 21, 24, 25, 31, 27)])
         t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#ECEFF1")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                                ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.lightgrey),
                                ("LINEAFTER", (3, 0), (3, -1), 0.75, colors.HexColor("#1E2A2E"))]))
         return [dr, t]
 
-    c, g = d["counts"], d.get("guide")
-    page3 = [Paragraph("2. Result at a glance", H1)]
-    if d["n_selected"] or not g:
-        page3 += tally(c, c["n/a"], d["unclear"], d["n_general"])
-    if g:           # under the figures for the laws and apart from them; alone when no law was selected
-        page3 += [Spacer(1, 1.5 * mm), Paragraph(TALLY_GUIDES, Sb),
-                  *tally(g["counts"], g["na"], g["unclear"], g["general"], bar=not d["n_selected"])]
-    page3 += [Paragraph(wording.RIGHT_OF_LINE if d["uncertain"] else wording.RIGHT_OF_LINE_PLAIN, S), Spacer(1, 2 * mm)]
-    if d["incomplete"]:
-        page3 += warning()
-    for para in glance_text(d):
-        page3 += [Paragraph(escape(para), B), Spacer(1, 1.5 * mm)]
-    for page in (about, page2):
-        story += [KeepInFrame(170 * mm, 254 * mm, page, mode="shrink"), PageBreak()]
-    story += [KeepInFrame(170 * mm, 254 * mm, page3, mode="shrink")]
+    def result_part():
+        c, g = d["counts"], d.get("guide")
+        flow = [H("result")]
+        if d["n_selected"] or not g:
+            flow += tally(c, c["n/a"], d["unclear"], d["n_general"])
+        if g:           # under the figures for the laws and apart from them; alone when no law was selected
+            flow += [Spacer(1, 1.5 * mm), Paragraph(TALLY_GUIDES, Sb),
+                     *tally(g["counts"], g["na"], g["unclear"], g["general"], bar=not d["n_selected"])]
+        flow += [Paragraph(wording.right_of_line(numbers, bool(d["uncertain"])), S), Spacer(1, 2 * mm)]
+        if d["incomplete"]:
+            flow += warning()
+        for para in glance_text(d):
+            flow += [Paragraph(escape(para), B), Spacer(1, 1.5 * mm)]
+        return flow
 
-    # ------------------------------------------------- from here on: tables, landscape
+    # ------------------------------------------------------------ the parts that are tables, on landscape pages
     def findings_table(items, heading, intro=""):
         if not items:
-            return
-        story.append(Paragraph(heading, H2))
+            return []
+        flow = [Paragraph(heading, H2)]
         if intro:
-            story.append(Paragraph(escape(intro), B))
+            flow.append(Paragraph(escape(intro), B))
         data = [[P("Requirement", Sb), P("Status", Sb), P("ESIA says", Sb), P("Assessment", Sb)]]
         groups, last = [], ""             # the rows that name a group
         for f in items:
@@ -833,89 +912,101 @@ def build_pdf(con, eia_id: int, out: Path | None = None) -> Path:
         t.setStyle(TableStyle([c for r in groups for c in (
             ("SPAN", (0, r), (-1, r)), ("BACKGROUND", (0, r), (-1, r), colors.HexColor("#F4F6F7")),
             ("NOSPLIT", (0, r), (-1, r + 1)))]))          # a heading never stands alone at the foot of a page
-        story.append(t)
+        return flow + [t]
 
-    story += [NextPageTemplate("landscape"), PageBreak()]
-    story.append(Paragraph("3. Findings", H1))
-    for st, head in zip(("missing", "partial", "covered"), findings_headings(d)):
-        findings_table([f for f in d["findings"] if f["status"] == st], head)
-    if d.get("guide"):      # one table, the missing first: apart from what the laws require
-        findings_table(d["guide"]["findings"], wording.GUIDE_HEADING, wording.GUIDE_INTRO)
+    def findings_part():
+        flow = [H("findings")]
+        for st, head in zip(("missing", "partial", "covered"), findings_headings(d)):
+            flow += findings_table([f for f in d["findings"] if f["status"] == st], head)
+        if d.get("guide"):      # one table, the missing first: apart from what the laws require
+            flow += findings_table(d["guide"]["findings"], wording.guide_heading(numbers), wording.guide_intro(numbers))
+        return flow
 
-    if d["general"]:
-        story += [PageBreak(), Paragraph("4. General and conditional duties", H1), Paragraph(GENERAL_INTRO, B)]
+    def general_part():
         data = [[P("Law", Sb), P("Duty", Sb), P("Source", Sb)]]
         for g in d["general"]:
             for j, i in enumerate(g["items"]):
                 data.append([P(named(g["law"], g["guide"]) if j == 0 else "", S), P(i["req"], S), P(_gen_src(i), S)])
-        story.append(table(data, [60, 163, 38]))
+        return [H("general"), Paragraph(GENERAL_INTRO, B), table(data, [60, 163, 38])]
 
-    if d["not_applicable"] or d["laws_out"] or d["profile"]:
-        story += [PageBreak(), Paragraph("5. Requirements set aside as not applicable", H1),
-                  Paragraph("These requirements were screened out because the project's activities do not trigger them. "
-                            "Review the reasons — a wrong exclusion is itself a gap.", B)]
-        n = 0
+    def aside_part():
+        flow = [H("aside"), Paragraph(ASIDE_INTRO, B)]
+        sub = iter(f"{numbers['aside']}.{i}" for i in (1, 2, 3))
         if d["profile"]:
-            n += 1
-            story += [Paragraph(f"5.{n} Project characteristics the screening relied on", H2), Paragraph(PROFILE_INTRO, B),
-                      Spacer(1, 1 * mm),
-                      table([[P("Characteristic", Sb), P("What the report says", Sb)]]
-                            + [[P(a, Sb), P(with_km2(b), S)] for a, b in d["profile"]], [70, 191])]
+            flow += [Paragraph(f"{next(sub)} Project characteristics the screening relied on", H2),
+                     Paragraph(PROFILE_INTRO, B), Spacer(1, 1 * mm),
+                     table([[P("Characteristic", Sb), P("What the report says", Sb)]]
+                           + [[P(a, Sb), P(with_km2(b), S)] for a, b in d["profile"]], [70, 191])]
         if d["laws_out"]:
-            n += 1
-            story += [Paragraph(f"5.{n} Whole laws judged not relevant to this project", H2),
-                      table([[P("Law", Sb), P("Requirements", Sb), P("Reason", Sb)]]
-                            + [[P(named(l["law"], l["guide"]), S), P(l["n"], S), P(l["reason"], S)] for l in d["laws_out"]], [100, 28, 133])]
+            flow += [Paragraph(f"{next(sub)} Whole laws judged not relevant to this project", H2),
+                     table([[P("Law", Sb), P("Requirements", Sb), P("Reason", Sb)]]
+                           + [[P(named(l["law"], l["guide"]), S), P(l["n"], S), P(l["reason"], S)] for l in d["laws_out"]],
+                           [100, 28, 133])]
         if d["not_applicable"]:
-            n += 1
-            story += [Paragraph(f"5.{n} Individual requirements", H2),
-                      table([[P("Requirement", Sb), P("Source", Sb), P("Reason", Sb)]]
-                            + [[P(x["req"], S), P(named(f"{x['law']} {x['section']}", x["guide"]), S), P(x["reason"], S)] for x in d["not_applicable"]],
-                            [120, 60, 81])]
+            flow += [Paragraph(f"{next(sub)} Individual requirements", H2),
+                     table([[P("Requirement", Sb), P("Source", Sb), P("Reason", Sb)]]
+                           + [[P(x["req"], S), P(named(f"{x['law']} {x['section']}", x["guide"]), S), P(x["reason"], S)]
+                              for x in d["not_applicable"]], [120, 60, 81])]
+        return flow
 
-    if d["undetermined"]:
+    def undetermined_part():
         left = not_compared(d)
-        story += [PageBreak(), Paragraph(wording.UNCERTAIN_HEADING, H1)]
+        flow = [H("undetermined")]
         if d["uncertain"]:
-            story.append(Paragraph(escape(wording.UNCERTAIN_INTRO), B))
-            findings_table(d["uncertain"], f"Compared, apart from the rest ({len(d['uncertain'])})")
+            flow.append(Paragraph(escape(wording.uncertain_intro(numbers)), B))
+            flow += findings_table(d["uncertain"], f"Compared, apart from the rest ({len(d['uncertain'])})")
         if left:
             if d["uncertain"]:
-                story.append(Paragraph(wording.NOT_COMPARED_HEADING, H2))
-            story += [Paragraph(escape(wording.NOT_COMPARED_INTRO), B),
-                      table([[P("Requirement", Sb), P("Source", Sb), P("Why undetermined", Sb)]]
-                            + [[P(x["req"], S), P(named(f"{x['law']} {x['section']}, p.{x['rpage']}", x["guide"]), S), P(x["reason"], S)] for x in left],
-                            [120, 60, 81])]
+                flow.append(Paragraph(wording.NOT_COMPARED_HEADING, H2))
+            flow += [Paragraph(escape(wording.NOT_COMPARED_INTRO), B),
+                     table([[P("Requirement", Sb), P("Source", Sb), P("Why undetermined", Sb)]]
+                           + [[P(x["req"], S), P(named(f"{x['law']} {x['section']}, p.{x['rpage']}", x["guide"]), S),
+                               P(x["reason"], S)] for x in left], [120, 60, 81])]
+        return flow
 
-    used = laws_text(d)
-    cut = used.index(wording.IDLE_HEADING) if d["idle"] else len(used)
-    story += [Paragraph("7. Method and limitations", H1),
-              *[x for para in funnel_text(d) for x in (Paragraph(escape(para), B), Spacer(1, 2 * mm))],
-              Paragraph(escape(steps_text(d)), B),
-              Spacer(1, 2 * mm),
-              *[x for para in limits_text(d) + reading_text(d) for x in (Paragraph(escape(para), B), Spacer(1, 2 * mm))],
-              *[Paragraph(escape(line), B) for line in used[:cut]],
-              *([KeepTogether([Paragraph(escape(line), B) for line in used[cut:]])]        # the heading stays
-                if d["idle"] else []),                                                     # with its laws
-              KeepTogether([                    # the heading never stands alone at the foot of a page
-                  Paragraph(wording.DOCS_HEADING, H2), Paragraph(escape(wording.DOCS_INTRO), B), Spacer(1, 1 * mm),
-                  table([[P(h, Sb) for h in wording.DOCS_COLUMNS]]
-                        + [[P(x["title"], S), P(x["read_as"], S), P(x["pages"], S), P(x["found"], S),
-                            Paragraph("<br/>".join(escape(n) for n in x["notes"]) or "—", S)] for x in d["documents"]],
-                        [72, 30, 32, 36, 91])]),
-              *([Spacer(1, 3 * mm), KeepTogether([
-                    Paragraph(wording.CONTENTS_HEADING, H2),
-                    Paragraph(escape(wording.contents_intro(d["contents"]["model"], d["contents"]["counted"],
-                                                            d["contents"]["pages"])), B), Spacer(1, 1 * mm),
-                    table([[P(h, Sb) for h in wording.CONTENTS_COLUMNS]]
-                          + [[P(v, S) for v in row] for row in _contents_rows(d["contents"])], [181, 40, 40]),
-                    Spacer(1, 1 * mm), Paragraph(escape(wording.CONTENTS_LIMITS), B)])] if d["contents"] else []),
-              Spacer(1, 3 * mm),
-              KeepTogether([Paragraph(wording.MODELS_HEADING, H2), Paragraph(escape(wording.models_intro(d["models_assumed"])), B),
-                            Spacer(1, 1 * mm)]),
-              *[x for para in models_text(d) for x in (Paragraph(escape(para), B), Spacer(1, 2 * mm))],
-              Paragraph(escape(wording.produced_with(__version__)), B),
-              Spacer(1, 2 * mm), Paragraph(f"<i>{escape(DISCLAIMER)}</i>", B)]
+    def method_part():
+        used = laws_text(d)
+        split = used.index(wording.IDLE_HEADING) if d["idle"] else len(used)
+        said = lambda paras: [x for para in paras for x in (Paragraph(escape(para), B), Spacer(1, 2 * mm))]
+        return [H("method"),
+                *said(chosen_away(d) + funnel_text(d)),
+                Paragraph(escape(steps_text(d)), B),
+                Spacer(1, 2 * mm),
+                *said(limits_text(d) + moved_to_method(d) + reading_text(d)),
+                *[Paragraph(escape(line), B) for line in used[:split]],
+                *([KeepTogether([Paragraph(escape(line), B) for line in used[split:]])]        # the heading stays
+                  if d["idle"] else []),                                                       # with its laws
+                KeepTogether([                    # the heading never stands alone at the foot of a page
+                    Paragraph(wording.DOCS_HEADING, H2), Paragraph(escape(wording.DOCS_INTRO), B), Spacer(1, 1 * mm),
+                    table([[P(h, Sb) for h in wording.DOCS_COLUMNS]]
+                          + [[P(x["title"], S), P(x["read_as"], S), P(x["pages"], S), P(x["found"], S),
+                              Paragraph("<br/>".join(escape(n) for n in x["notes"]) or "—", S)] for x in d["documents"]],
+                          [72, 30, 32, 36, 91])]),
+                *([Spacer(1, 3 * mm), KeepTogether([
+                      Paragraph(wording.CONTENTS_HEADING, H2),
+                      Paragraph(escape(wording.contents_intro(d["contents"]["model"], d["contents"]["counted"],
+                                                              d["contents"]["pages"])), B), Spacer(1, 1 * mm),
+                      table([[P(h, Sb) for h in wording.CONTENTS_COLUMNS]]
+                            + [[P(v, S) for v in row] for row in _contents_rows(d["contents"])], [181, 40, 40]),
+                      Spacer(1, 1 * mm), Paragraph(escape(wording.CONTENTS_LIMITS), B)])] if d["contents"] else []),
+                Spacer(1, 3 * mm),
+                KeepTogether([Paragraph(wording.MODELS_HEADING, H2),
+                              Paragraph(escape(wording.models_intro(d["models_assumed"])), B), Spacer(1, 1 * mm)]),
+                *said(models_text(d)),
+                Paragraph(escape(wording.produced_with(__version__)), B),
+                Spacer(1, 2 * mm), Paragraph(f"<i>{escape(DISCLAIMER)}</i>", B)]
+
+    parts = {"about": about_part, "overview": overview_part, "result": result_part, "findings": findings_part,
+             "general": general_part, "aside": aside_part, "undetermined": undetermined_part, "method": method_part}
+    upright = True                       # as the front page is
+    for key in written(d):
+        wide = key not in UPRIGHT
+        if wide == upright:              # the pages turn
+            story += [NextPageTemplate("landscape" if wide else "portrait"), PageBreak()]
+        elif key != "method":            # every part opens a page; the method follows on the tables before it
+            story.append(PageBreak())
+        story += parts[key]() if wide else [KeepInFrame(170 * mm, 254 * mm, parts[key](), mode="shrink")]
+        upright = not wide
     pdf = BaseDocTemplate(str(out), pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm,
                           bottomMargin=18 * mm, title=f"GAP report – {title}",
                           author=org.get("prepared_by") or org.get("name") or "GRETA")
@@ -967,38 +1058,50 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
             p = doc.add_paragraph()
             p.add_run(f"{k}: ").bold = True
             p.add_run(v)
-    doc.add_page_break()
-    doc.add_heading("About GRETA", 1)
-    doc.add_paragraph(COVER_ABOUT)
-    doc.add_heading(wording.HOW_TO_READ, 2)
-    for heads, rows in how_to_read(d):
+    numbers = d["numbers"]
+    heading = lambda key: doc.add_heading(wording.section_heading(numbers, key), 1)
+    colors_ = {"missing": RGBColor(0xC0, 0x39, 0x2B), "partial": RGBColor(0xB0, 0x80, 0x00),
+               "covered": RGBColor(0x2E, 0x8B, 0x57)}
+
+    def grid(headers, rows):
+        t = doc.add_table(rows=1, cols=len(headers))
+        t.style = "Light Grid"
+        for i, h in enumerate(headers):
+            t.rows[0].cells[i].text = h
+        for row in rows:
+            cells = t.add_row().cells
+            for i, v in enumerate(row):
+                cells[i].text = str(v)
+
+    def about_part():
+        doc.add_heading("About GRETA", 1)
+        doc.add_paragraph(COVER_ABOUT)
+        doc.add_heading(wording.HOW_TO_READ, 2)
+        for heads, rows in how_to_read(d):
+            t = doc.add_table(rows=0, cols=2)
+            t.style = "Light List"
+            for row in (heads, *rows):
+                cells = t.add_row().cells
+                for cell, text, width in zip(cells, row, (46, 128)):
+                    cell.width = Mm(width)
+                    cell.paragraphs[0].add_run(text).font.size = Pt(9.5)
+            doc.add_paragraph()
+        doc.add_paragraph(wording.ORDER_TEXT[d["finding_order"]])
+        doc.add_paragraph(wording.HOW_PAGES)
+
+    def overview_part():
+        heading("overview")
         t = doc.add_table(rows=0, cols=2)
         t.style = "Light List"
-        for row in (heads, *rows):
-            cells = t.add_row().cells
-            for cell, text, width in zip(cells, row, (46, 128)):
-                cell.width = Mm(width)
-                cell.paragraphs[0].add_run(text).font.size = Pt(9.5)
-        doc.add_paragraph()
-    doc.add_paragraph(wording.ORDER_TEXT[d["finding_order"]])
-    doc.add_paragraph(wording.HOW_PAGES)
-    doc.add_page_break()
-
-    doc.add_heading("1. Project overview", 1)
-    t = doc.add_table(rows=0, cols=2)
-    t.style = "Light List"
-    for k, lbl in FACT_LABELS:
-        if k in d["facts"]:
+        for k, lbl in FACT_LABELS:
+            if k in d["facts"]:
+                r = t.add_row().cells
+                r[0].text, r[1].text = lbl, with_km2(d["facts"][k]) if k == "area_size" else d["facts"][k]
+        if d["coords"]:
             r = t.add_row().cells
-            r[0].text, r[1].text = lbl, with_km2(d["facts"][k]) if k == "area_size" else d["facts"][k]
-    if d["coords"]:
-        r = t.add_row().cells
-        r[0].text, r[1].text = "Coordinates found", "; ".join(f"{v} (p.{p})" for v, p in d["coords"][:5])
-    doc.add_heading("Summary", 2)
-    doc.add_paragraph(with_km2(d["summary"]) or "No summary available.")
-
-    c, g = d["counts"], d.get("guide")
-    doc.add_heading("2. Result at a glance", 1)
+            r[0].text, r[1].text = "Coordinates found", "; ".join(f"{v} (p.{p})" for v, p in d["coords"][:5])
+        doc.add_heading("Summary", 2)
+        doc.add_paragraph(with_km2(d["summary"]) or "No summary available.")
 
     def tally(c, na, unclear, general, what):
         t = doc.add_table(rows=1, cols=2)
@@ -1007,32 +1110,23 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
         for lbl, v in (("Covered", c["covered"]), ("Partial", c["partial"]), ("Missing", c["missing"]),
                        ("Total compared with the report", c["covered"] + c["partial"] + c["missing"]),
                        ("Not compared: set aside as not applicable", na),
-                       ("Not counted: applicability undetermined (section 6)", unclear),
+                       ("Not counted: applicability undetermined" + wording.see_section(numbers, "undetermined"), unclear),
                        ("Not compared: general and conditional duties", general)):
             r = t.add_row().cells
             r[0].text, r[1].text = lbl, str(v)
 
-    if d["n_selected"] or not g:
-        tally(c, c["n/a"], d["unclear"], d["n_general"], "Requirements")
-    if g:
-        doc.add_paragraph().add_run(TALLY_GUIDES).bold = True
-        tally(g["counts"], g["na"], g["unclear"], g["general"], "Provisions")
-    if d["incomplete"]:
-        doc.add_paragraph().add_run(f"Note. {d['incomplete']}").bold = True
-    for para in glance_text(d):
-        doc.add_paragraph(para)
-
-    def turn(orient, w, h):          # the front pages are upright; from the findings on, tables on landscape pages
-        sc = doc.add_section(WD_SECTION.NEW_PAGE)
-        sc.orientation, sc.page_width, sc.page_height = orient, Mm(w), Mm(h)
-
-    turn(WD_ORIENT.LANDSCAPE, 297, 210)
-    doc.add_heading("3. Findings", 1)
-    colors_ = {"missing": RGBColor(0xC0, 0x39, 0x2B), "partial": RGBColor(0xB0, 0x80, 0x00), "covered": RGBColor(0x2E, 0x8B, 0x57)}
-    parts = [([f for f in d["findings"] if f["status"] == st], head, "")
-             for st, head in zip(("missing", "partial", "covered"), findings_headings(d))]
-    if g:               # one table, the missing first: apart from what the laws require
-        parts.append((g["findings"], wording.GUIDE_HEADING, wording.GUIDE_INTRO))
+    def result_part():
+        c, g = d["counts"], d.get("guide")
+        heading("result")
+        if d["n_selected"] or not g:
+            tally(c, c["n/a"], d["unclear"], d["n_general"], "Requirements")
+        if g:
+            doc.add_paragraph().add_run(TALLY_GUIDES).bold = True
+            tally(g["counts"], g["na"], g["unclear"], g["general"], "Provisions")
+        if d["incomplete"]:
+            doc.add_paragraph().add_run(f"Note. {d['incomplete']}").bold = True
+        for para in glance_text(d):
+            doc.add_paragraph(para)
 
     def findings_table(items, head, intro):
         if not items:
@@ -1072,11 +1166,15 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
                 for cell, w in zip(row.cells, (85, 20, 80, 76)):
                     cell.width = Mm(w)
 
-    for part in parts:
-        findings_table(*part)
+    def findings_part():
+        heading("findings")
+        for st, head in zip(("missing", "partial", "covered"), findings_headings(d)):
+            findings_table([f for f in d["findings"] if f["status"] == st], head, "")
+        if d.get("guide"):      # one table, the missing first: apart from what the laws require
+            findings_table(d["guide"]["findings"], wording.guide_heading(numbers), wording.guide_intro(numbers))
 
-    if d["general"]:
-        doc.add_heading("4. General and conditional duties", 1)
+    def general_part():
+        heading("general")
         doc.add_paragraph(GENERAL_INTRO)
         t = doc.add_table(rows=1, cols=3)
         t.style = "Light Grid"
@@ -1087,42 +1185,27 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
                 r = t.add_row().cells
                 r[0].text, r[1].text, r[2].text = (named(group["law"], group["guide"]) if j == 0 else ""), i["req"], _gen_src(i)
 
-    if d["not_applicable"] or d["laws_out"] or d["profile"]:
-        doc.add_heading("5. Requirements set aside as not applicable", 1)
-        doc.add_paragraph("These requirements were screened out because the project's activities do not trigger them. "
-                          "Review the reasons — a wrong exclusion is itself a gap.")
-    n = 0
+    def aside_part():
+        heading("aside")
+        doc.add_paragraph(ASIDE_INTRO)
+        sub = iter(f"{numbers['aside']}.{i}" for i in (1, 2, 3))
+        if d["profile"]:
+            doc.add_heading(f"{next(sub)} Project characteristics the screening relied on", 2)
+            doc.add_paragraph(PROFILE_INTRO)
+            grid(("Characteristic", "What the report says"), [(a, with_km2(b)) for a, b in d["profile"]])
+        if d["laws_out"]:
+            doc.add_heading(f"{next(sub)} Whole laws judged not relevant to this project", 2)
+            grid(("Law", "Requirements", "Reason"), [(named(l["law"], l["guide"]), l["n"], l["reason"]) for l in d["laws_out"]])
+        if d["not_applicable"]:
+            doc.add_heading(f"{next(sub)} Individual requirements", 2)
+            grid(("Requirement", "Source", "Reason"),
+                 [(x["req"], named(f"{x['law']} {x['section']}", x["guide"]), x["reason"]) for x in d["not_applicable"]])
 
-    def grid(headers, rows):
-        t = doc.add_table(rows=1, cols=len(headers))
-        t.style = "Light Grid"
-        for i, h in enumerate(headers):
-            t.rows[0].cells[i].text = h
-        for row in rows:
-            cells = t.add_row().cells
-            for i, v in enumerate(row):
-                cells[i].text = str(v)
-
-    if d["profile"]:
-        n += 1
-        doc.add_heading(f"5.{n} Project characteristics the screening relied on", 2)
-        doc.add_paragraph(PROFILE_INTRO)
-        grid(("Characteristic", "What the report says"), [(a, with_km2(b)) for a, b in d["profile"]])
-    if d["laws_out"]:
-        n += 1
-        doc.add_heading(f"5.{n} Whole laws judged not relevant to this project", 2)
-        grid(("Law", "Requirements", "Reason"), [(named(l["law"], l["guide"]), l["n"], l["reason"]) for l in d["laws_out"]])
-    if d["not_applicable"]:
-        n += 1
-        doc.add_heading(f"5.{n} Individual requirements", 2)
-        grid(("Requirement", "Source", "Reason"),
-             [(x["req"], named(f"{x['law']} {x['section']}", x["guide"]), x["reason"]) for x in d["not_applicable"]])
-
-    if d["undetermined"]:
+    def undetermined_part():
         left = not_compared(d)
-        doc.add_heading(wording.UNCERTAIN_HEADING, 1)
+        heading("undetermined")
         if d["uncertain"]:
-            doc.add_paragraph(wording.UNCERTAIN_INTRO)
+            doc.add_paragraph(wording.uncertain_intro(numbers))
             findings_table(d["uncertain"], f"Compared, apart from the rest ({len(d['uncertain'])})", "")
         if left:
             if d["uncertain"]:
@@ -1131,41 +1214,58 @@ def build_docx(con, eia_id: int, out: Path | None = None) -> Path:
             grid(("Requirement", "Source", "Why undetermined"),
                  [(x["req"], named(f"{x['law']} {x['section']}, p.{x['rpage']}", x["guide"]), x["reason"]) for x in left])
 
-    doc.add_heading("7. Method and limitations", 1)
-    for para in funnel_text(d, examples=False):
-        doc.add_paragraph(para)
-    doc.add_paragraph(steps_text(d))
-    for para in limits_text(d) + reading_text(d):
-        doc.add_paragraph(para)
-    for line in laws_text(d):
-        doc.add_paragraph(line)
-    doc.add_heading(wording.DOCS_HEADING, 2)
-    doc.add_paragraph(wording.DOCS_INTRO)
-    t = doc.add_table(rows=1, cols=len(wording.DOCS_COLUMNS))
-    t.style = "Light Grid"
-    for i, h in enumerate(wording.DOCS_COLUMNS):
-        t.rows[0].cells[i].text = h
-    for x in d["documents"]:
-        r = t.add_row().cells
-        r[0].text, r[1].text, r[2].text, r[3].text = x["title"], x["read_as"], x["pages"], x["found"]
-        r[4].text = "\n".join(x["notes"]) or "—"
-    if d["contents"]:
-        c = d["contents"]
-        doc.add_heading(wording.CONTENTS_HEADING, 2)
-        doc.add_paragraph(wording.contents_intro(c["model"], c["counted"], c["pages"]))
-        t = doc.add_table(rows=1, cols=len(wording.CONTENTS_COLUMNS))
+    def method_part():
+        heading("method")
+        for para in chosen_away(d) + funnel_text(d, examples=False):
+            doc.add_paragraph(para)
+        doc.add_paragraph(steps_text(d))
+        for para in limits_text(d) + moved_to_method(d) + reading_text(d):
+            doc.add_paragraph(para)
+        for line in laws_text(d):
+            doc.add_paragraph(line)
+        doc.add_heading(wording.DOCS_HEADING, 2)
+        doc.add_paragraph(wording.DOCS_INTRO)
+        t = doc.add_table(rows=1, cols=len(wording.DOCS_COLUMNS))
         t.style = "Light Grid"
-        for row, values in zip([t.rows[0], *[t.add_row() for _ in wording.CONTENTS_ROWS]],
-                               [wording.CONTENTS_COLUMNS, *_contents_rows(c)]):
-            for cell, value in zip(row.cells, values):
-                cell.text = value
-        doc.add_paragraph(wording.CONTENTS_LIMITS)
-    doc.add_heading(wording.MODELS_HEADING, level=2)
-    doc.add_paragraph(wording.models_intro(d["models_assumed"]))
-    for para in models_text(d):
-        doc.add_paragraph(para)
-    doc.add_paragraph(wording.produced_with(__version__))
-    p = doc.add_paragraph(DISCLAIMER)
-    p.runs[0].italic = True
+        for i, h in enumerate(wording.DOCS_COLUMNS):
+            t.rows[0].cells[i].text = h
+        for x in d["documents"]:
+            r = t.add_row().cells
+            r[0].text, r[1].text, r[2].text, r[3].text = x["title"], x["read_as"], x["pages"], x["found"]
+            r[4].text = "\n".join(x["notes"]) or "—"
+        if d["contents"]:
+            c = d["contents"]
+            doc.add_heading(wording.CONTENTS_HEADING, 2)
+            doc.add_paragraph(wording.contents_intro(c["model"], c["counted"], c["pages"]))
+            t = doc.add_table(rows=1, cols=len(wording.CONTENTS_COLUMNS))
+            t.style = "Light Grid"
+            for row, values in zip([t.rows[0], *[t.add_row() for _ in wording.CONTENTS_ROWS]],
+                                   [wording.CONTENTS_COLUMNS, *_contents_rows(c)]):
+                for cell, value in zip(row.cells, values):
+                    cell.text = value
+            doc.add_paragraph(wording.CONTENTS_LIMITS)
+        doc.add_heading(wording.MODELS_HEADING, level=2)
+        doc.add_paragraph(wording.models_intro(d["models_assumed"]))
+        for para in models_text(d):
+            doc.add_paragraph(para)
+        doc.add_paragraph(wording.produced_with(__version__))
+        p = doc.add_paragraph(DISCLAIMER)
+        p.runs[0].italic = True
+
+    def turn(orient, w, h):          # upright pages, and for the parts that are tables, landscape pages
+        sc = doc.add_section(WD_SECTION.NEW_PAGE)
+        sc.orientation, sc.page_width, sc.page_height = orient, Mm(w), Mm(h)
+
+    parts = {"about": about_part, "overview": overview_part, "result": result_part, "findings": findings_part,
+             "general": general_part, "aside": aside_part, "undetermined": undetermined_part, "method": method_part}
+    upright, before = True, "front"
+    for key in written(d):
+        wide = key not in UPRIGHT
+        if wide == upright:              # the pages turn
+            turn(*((WD_ORIENT.LANDSCAPE, 297, 210) if wide else (WD_ORIENT.PORTRAIT, 210, 297)))
+        elif before in ("front", "about") or key == "about":      # these two have a page to themselves
+            doc.add_page_break()
+        parts[key]()
+        upright, before = not wide, key
     doc.save(out)
     return out

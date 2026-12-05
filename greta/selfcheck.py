@@ -101,6 +101,7 @@ def run(out: Path) -> int:
         app = QApplication.instance() or QApplication(sys.argv[:1])
         theme.apply(app)
         gui.SettingsTab.AUTO_LIST = False        # the check asks no service
+        gui.ReportingTab.AUTO_COSTS = False
         w = gui.MainWindow()
         w.setAttribute(Qt.WA_DontShowOnScreen)                   # drawn as on a screen, not shown
         w.show()

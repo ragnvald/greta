@@ -1,4 +1,4 @@
-"""PySide6 desktop UI: Documents · Analysis · Results · Conversation · Settings · Help."""
+"""PySide6 desktop UI: Documents · Reporting setup · Analysis · Results · Conversation · Settings · Help."""
 from __future__ import annotations
 
 import html
@@ -11,15 +11,16 @@ import time
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import (QEvent, QFile, QFileSystemWatcher, QMimeData, QObject, QRect, QSize, Qt, QThread, QTimer, QUrl,
+from PySide6.QtCore import (QEvent, QFile, QFileSystemWatcher, QMimeData, QObject, QPoint, QRect, QSize, Qt, QThread, QTimer, QUrl,
                             Signal)
-from PySide6.QtGui import (QAction, QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QIcon, QKeySequence, QMovie,
+from PySide6.QtGui import (QAction, QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QMovie,
                            QPainter, QPen, QPixmap, QTextCursor, QTextDocument)
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
     QMenu, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget,
-    QTextBrowser, QTextEdit, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+    QStyle, QStyledItemDelegate, QStyleOptionButton, QTextBrowser, QTextEdit, QToolTip, QTreeWidget, QTreeWidgetItem,
+    QVBoxLayout, QWidget)
 
 from . import (ABOUT, CONTACT, COPYRIGHT, SOURCE, __version__, activity, chat, config, db as dbm, demo, icon_art, instructions,
                lang, llm, pdf_text, pipeline, report, search, theme, wording)
@@ -1403,6 +1404,13 @@ class AnalysisTab(QWidget):
             self.btn_cancel.setText(wording.STOP)
 
     # ------------------------------------------------------------------ estimate
+    def estimate_soon(self):
+        """Work the table out again, after a moment: changes that follow each other closely (parts
+        being moved about on the Reporting setup tab) are answered once."""
+        self._updating()
+        self._est_current = False
+        self._est_timer.start()
+
     def update_estimate(self):
         if self._ethread is not None and self._ethread.isRunning():
             self._est_pending = True      # one at a time; re-run when it returns
@@ -2245,6 +2253,384 @@ class ConversationTab(QWidget):
             PageDialog(self, d["title"], page, pages, quote, config.ROOT / d["relpath"]).exec()
 
 
+# --------------------------------------------------------------- reporting setup
+class PartLine(QStyledItemDelegate):
+    """A part of the report drawn as a line of a table of contents: a box that says whether it is
+    in the report, its number and name, under them what it holds, and a grip to drag it by."""
+    BOX, GAP = 16, 8                  # GAP: the room between two lines, half above each and half below
+
+    def sizeHint(self, option, index):
+        return QSize(200, 2 * option.fontMetrics.height() + 8 + self.GAP)
+
+    def card(self, rect: QRect) -> QRect:
+        return rect.adjusted(0, self.GAP // 2, -1, -(self.GAP // 2))
+
+    def box(self, rect: QRect) -> QRect:
+        card = self.card(rect)
+        return QRect(card.left() + 10, card.top() + (card.height() - self.BOX) // 2, self.BOX, self.BOX)
+
+    def paint(self, p, option, index):
+        on = Qt.CheckState(index.data(Qt.CheckStateRole)) == Qt.Checked
+        lifted = self.parent().lifted             # the line being dragged, or None
+        moving = lifted == index.row()
+        # While something is dragged no line is marked but the one on its way: a marked line under
+        # the mouse reads as the one that is to be replaced, and nothing is replaced.
+        marked = lifted is None and bool(option.state & QStyle.State_Selected)
+        under = lifted is None and bool(option.state & QStyle.State_MouseOver)
+        card = self.card(option.rect)
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(QPen(QColor(theme.MUTED if moving else theme.PRIMARY if marked or under else theme.LINE), 1,
+                      Qt.DashLine if moving else Qt.SolidLine))
+        p.setBrush(QColor(theme.FAINT if moving else theme.PRIMARY_SOFT if marked else theme.PANEL))
+        p.drawRoundedRect(card, 5, 5)
+        on = on and not moving                     # its words are pale while it is on its way
+        tick = QStyleOptionButton()
+        tick.rect = self.box(option.rect)
+        ticked = Qt.CheckState(index.data(Qt.CheckStateRole)) == Qt.Checked
+        tick.state = QStyle.State_Enabled | (QStyle.State_On if ticked else QStyle.State_Off)
+        QApplication.style().drawPrimitive(QStyle.PE_IndicatorCheckBox, tick, p)
+        name, _, about = index.data(Qt.DisplayRole).partition("\n")
+        left, width, line = card.left() + 36, card.width() - 72, option.fontMetrics.height()
+        p.setPen(QPen(QColor(theme.PRIMARY if marked or under else theme.MUTED), 1.6))
+        for step in (-5, 0, 5):                                # the grip: the sign of a line that can be dragged
+            p.drawLine(card.right() - 24, card.center().y() + step, card.right() - 11, card.center().y() + step)
+        top = card.top() + (card.height() - 2 * line) // 2
+        for i, (text, colour, bold) in enumerate(((name, theme.TEXT, True), (about, theme.MUTED, False))):
+            font = QFont(option.font)
+            font.setBold(bold)
+            p.setFont(font)
+            p.setPen(QColor(colour if on else theme.DIM))
+            p.drawText(QRect(left, top + i * line, width, line), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(font).elidedText(text, Qt.ElideRight, width))
+        p.restore()
+
+    def editorEvent(self, event, model, option, index):
+        """A click on the box, or the space bar, puts the part into the report or leaves it out."""
+        on_box = (event.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease, QEvent.MouseButtonDblClick)
+                  and event.button() == Qt.LeftButton
+                  and self.box(option.rect).adjusted(-6, -6, 6, 6).contains(event.position().toPoint()))
+        key = event.type() == QEvent.KeyPress and event.key() in (Qt.Key_Space, Qt.Key_Select)
+        if key or (on_box and event.type() == QEvent.MouseButtonRelease):
+            on = Qt.CheckState(index.data(Qt.CheckStateRole)) == Qt.Checked
+            return model.setData(index, Qt.Unchecked if on else Qt.Checked, Qt.CheckStateRole)
+        return on_box                      # a press on the box is no beginning of a drag
+
+
+class PartList(QListWidget):
+    """The parts of a report that can be moved: dragged, or moved with the buttons under the list.
+    While a part is dragged, a line between two others shows where it will be put in."""
+    moved = Signal()
+
+    def __init__(self):
+        super().__init__(objectName="partList")
+        self.lifted: int | None = None          # the row being dragged
+        self.place: int | None = None           # … and the row it would be put in before (count(): after the last)
+        self.setDragDropMode(QAbstractItemView.InternalMove)
+        self.setDefaultDropAction(Qt.MoveAction)
+        self.setItemDelegate(PartLine(self))
+        self.setMouseTracking(True)                             # the line under the mouse shows itself
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.viewport().setCursor(Qt.OpenHandCursor)          # the lines can be taken hold of
+
+    def place_at(self, pos: QPoint) -> int:
+        """Where a part let go at `pos` is put in: before the first line whose middle lies below it.
+        This is where Qt's own moving puts it."""
+        for row in range(self.count()):
+            if pos.y() < self.visualItemRect(self.item(row)).center().y():
+                return row
+        return self.count()
+
+    def mark_height(self, place: int) -> int:
+        """How far down the list the line for a place is drawn: in the room between two parts."""
+        half = PartLine.GAP // 2
+        if place >= self.count():
+            return self.visualItemRect(self.item(self.count() - 1)).bottom() + 1 - half // 2
+        top = self.visualItemRect(self.item(place)).top()
+        return top + half // 2 if place == 0 else top
+
+    def dragged_to(self, pos: QPoint):
+        self.lifted = self.currentRow()
+        place = self.place_at(pos)
+        self.place = None if place in (self.lifted, self.lifted + 1) else place     # there it is already: no line
+        self.viewport().update()
+
+    def drag_over(self):
+        self.lifted = self.place = None
+        self.viewport().update()
+
+    def startDrag(self, actions):
+        try:
+            super().startDrag(actions)                  # returns when the part has been let go, or given up
+        finally:
+            self.drag_over()
+
+    def dragEnterEvent(self, e):
+        super().dragEnterEvent(e)
+        if e.source() is self:
+            self.dragged_to(e.position().toPoint())
+
+    def dragMoveEvent(self, e):
+        super().dragMoveEvent(e)
+        if e.source() is self:
+            self.dragged_to(e.position().toPoint())
+
+    def dragLeaveEvent(self, e):
+        super().dragLeaveEvent(e)
+        self.place = None                               # outside the list there is nowhere to put it
+        self.viewport().update()
+
+    def dropEvent(self, e):
+        super().dropEvent(e)
+        self.drag_over()
+        self.moved.emit()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.place is None:
+            return
+        p = QPainter(self.viewport())              # over the thin line Qt draws: one that is seen at once
+        p.setRenderHint(QPainter.Antialiasing)
+        y, right = self.mark_height(self.place), self.viewport().width() - 6
+        p.setPen(QPen(QColor(theme.PRIMARY), 4, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(6, y, right, y)
+        p.end()
+
+    def shift(self, step: int):
+        """Move the highlighted part one line up (-1) or down (1)."""
+        row = self.currentRow()
+        if row < 0 or not 0 <= row + step < self.count():
+            return
+        item = self.takeItem(row)
+        self.insertItem(row + step, item)
+        self.setCurrentRow(row + step)
+        self.moved.emit()
+
+    def fit(self):
+        """As tall as its lines: the page scrolls, never the list."""
+        if not self.count():
+            return
+        self.doItemsLayout()
+        self.verticalScrollBar().setValue(0)
+        self.setFixedHeight(self.visualItemRect(self.item(self.count() - 1)).bottom() + 2 * self.frameWidth() + 8)
+
+
+class ReportingTab(QWidget):
+    """What a report holds and in which order, and the choices about it that take time. The parts
+    stand here as they follow each other in the report. Every choice is stored at once."""
+    changed = Signal()                       # a choice has been stored
+    costed = Signal(int, object, str)        # (which asking, what the choices take, error), from a background thread
+    AUTO_COSTS = True                        # work out what the choices take (off while GRETA draws itself)
+
+    def __init__(self, docs):
+        super().__init__()
+        self.docs = docs
+        self._filling, self._asking = True, 0
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(-1, -1, -1, 0)
+        outer.addWidget(PageBox(wording.PAGE_REPORTING[0], *map(esc, wording.PAGE_REPORTING[1:])))
+        scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
+        outer.addWidget(scroll)
+        page = QWidget()
+        scroll.setWidget(page)
+        pair = QHBoxLayout(page)
+        pair.setContentsMargins(0, 0, 0, 20)
+        pair.setSpacing(18)
+
+        parts = QGroupBox(wording.PARTS_BOX)
+        col = QVBoxLayout(parts)
+        col.setContentsMargins(16, 12, 16, 10)
+        col.setSpacing(6)
+        front = QLabel(wording.PART_FRONT, objectName="fixedPart")
+        col.addWidget(front)
+        self.list = PartList()
+        self.list.itemChanged.connect(self._store)
+        self.list.moved.connect(self._store)
+        self.list.currentRowChanged.connect(lambda *_: self._buttons())
+        col.addWidget(self.list)
+        self.last = Wrapped(objectName="fixedPart")
+        col.addWidget(self.last)
+        row = QHBoxLayout()
+        self.b_up, self.b_down = QPushButton(wording.PART_UP), QPushButton(wording.PART_DOWN)
+        self.b_up.clicked.connect(lambda _=False: self.list.shift(-1))
+        self.b_down.clicked.connect(lambda _=False: self.list.shift(1))
+        standard = QPushButton(wording.PART_STANDARD)
+        standard.setToolTip(wording.PART_STANDARD_TIP)
+        standard.clicked.connect(lambda _=False: self.standard())
+        row.addWidget(self.b_up)
+        row.addWidget(self.b_down)
+        row.addStretch()
+        row.addWidget(standard)
+        col.addLayout(row)
+        col.addWidget(Wrapped(wording.PARTS_HINT, objectName="caption"))
+        col.addStretch()
+
+        choices = QGroupBox(wording.CHOICES_BOX)
+        c = QVBoxLayout(choices)
+        c.setContentsMargins(16, 16, 16, 16)
+        c.setSpacing(6)
+
+        def head(text):
+            if c.count():
+                c.addSpacing(14)
+            c.addWidget(QLabel(f"<b>{esc(text)}</b>"))
+
+        head(wording.PART_NAMES["findings"])
+        self.finding_order = QComboBox()              # how the findings of one status follow each other
+        for key in config.FINDING_ORDERS:
+            self.finding_order.addItem(wording.ORDER_LABELS[key], key)
+        line = QHBoxLayout()
+        line.addWidget(QLabel(wording.ORDER_LABEL))
+        line.addSpacing(10)
+        line.addWidget(self.finding_order, 1)
+        c.addLayout(line)
+        self.order_note = Wrapped(objectName="caption")
+        c.addWidget(self.order_note)
+        head(wording.PART_NAMES["undetermined"])
+        self.compare = QCheckBox(wording.COMPARE_UNDETERMINED)
+        c.addWidget(self.compare)
+        c.addWidget(Wrapped(wording.COMPARE_UNDETERMINED_ABOUT, objectName="caption"))
+        self.cost_compare = Wrapped(objectName="boxSub")
+        c.addWidget(self.cost_compare)
+        head(wording.PART_NAMES["method"])
+        self.count = QCheckBox(wording.COUNT_CONTENTS)
+        self.count.setToolTip(wording.COUNT_CONTENTS_TIP)
+        c.addWidget(self.count)
+        c.addWidget(Wrapped(wording.COUNT_CONTENTS_TIP, objectName="caption"))
+        self.cost_pages = Wrapped(objectName="boxSub")
+        c.addWidget(self.cost_pages)
+        head(wording.WHEN_ANALYSED)
+        self.pdf_each = QCheckBox(wording.PDF_EACH)
+        self.pdf_each.setToolTip(wording.PDF_EACH_TIP)
+        c.addWidget(self.pdf_each)
+        c.addWidget(Wrapped(wording.PDF_EACH_TIP, objectName="caption"))
+        self.busy_note = Wrapped(wording.CHOICES_BUSY, objectName="boxSub")
+        self.busy_note.hide()
+        c.addSpacing(10)
+        c.addWidget(self.busy_note)
+        c.addStretch()
+
+        pair.addWidget(parts, 1)
+        pair.addWidget(choices, 1)
+        self.finding_order.currentIndexChanged.connect(self._store)
+        for box in (self.compare, self.count, self.pdf_each):
+            box.toggled.connect(self._store)
+        self.costed.connect(self.show_costs)
+        self.fill()
+
+    def fill(self):
+        """The page as the settings file has it."""
+        s = config.load_settings()["report"]
+        self._filling = True
+        self.list.clear()
+        for key in s["parts"]:
+            item = QListWidgetItem()
+            item.setData(Qt.UserRole, key)
+            item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable | Qt.ItemIsDragEnabled)
+            item.setCheckState(Qt.Unchecked if key in s["left_out"] else Qt.Checked)
+            item.setToolTip(wording.PART_TEXT[key])
+            self.list.addItem(item)
+        self.finding_order.setCurrentIndex(self.finding_order.findData(s["finding_order"]))
+        self.compare.setChecked(s["compare_undetermined"])
+        self.count.setChecked(s["count_contents"])
+        self.pdf_each.setChecked(s["pdf_after_run"])
+        self._filling = False
+        self._show()
+
+    def rows(self) -> list[tuple[str, bool]]:
+        """(part, is it in the report) in the order of the list."""
+        items = (self.list.item(i) for i in range(self.list.count()))
+        return [(it.data(Qt.UserRole), it.checkState() == Qt.Checked) for it in items]
+
+    def _show(self):
+        """Number the parts as the report will, and set what follows from the choices."""
+        rows = self.rows()
+        numbers = wording.section_numbers([k for k, on in rows if on])
+        was, self._filling = self._filling, True
+        for i, (key, on) in enumerate(rows):
+            self.list.item(i).setText(wording.part_row(numbers.get(key), key))
+        self._filling = was
+        self.last.setText(wording.part_fixed_last(numbers["method"]))
+        self.order_note.setText(wording.order_about(self.finding_order.currentData()))
+        self.list.fit()
+        self._buttons()
+
+    def _buttons(self):
+        row = self.list.currentRow()
+        self.b_up.setEnabled(row > 0)
+        self.b_down.setEnabled(0 <= row < self.list.count() - 1)
+
+    def _store(self, *_):
+        """Write the choices as they stand."""
+        if self._filling:
+            return
+        rows = self.rows()
+        config.save_report(parts=[k for k, _on in rows], left_out=[k for k, on in rows if not on],
+                           finding_order=self.finding_order.currentData(), compare_undetermined=self.compare.isChecked(),
+                           count_contents=self.count.isChecked(), pdf_after_run=self.pdf_each.isChecked())
+        activity.note(wording.LOG_REPORTING)
+        self._show()
+        self.changed.emit()
+
+    def standard(self):
+        """Every part, in the standard order."""
+        config.save_report(parts=list(config.REPORT_PARTS), left_out=[])
+        activity.note(wording.LOG_REPORTING)
+        self.fill()
+        self.changed.emit()
+
+    def set_busy(self, busy: bool):
+        """A run is made with one answer to what it is to analyse, from its start to its end."""
+        for box in (self.compare, self.count):
+            box.setEnabled(not busy)
+        self.busy_note.setVisible(busy)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.fill()
+        self.list.fit()
+        self.refresh_costs()
+
+    def refresh_costs(self):
+        """Work out, in a background thread, what the two choices that take time would take for what
+        is ticked. Only while the tab is in sight: it is asked again each time it is opened."""
+        if not self.AUTO_COSTS or not self.isVisible():
+            return
+        self._asking += 1
+        asked = self._asking
+        laws, esias = self.docs.selected("regulation"), self.docs.selected("eia")
+        self.cost_compare.setText(wording.COST_WORKING)
+        self.cost_pages.setText("")
+
+        def work():
+            try:
+                con = dbm.connect()
+                try:
+                    answer = (asked, pipeline.choice_costs(con, laws, esias), "")
+                finally:
+                    con.close()
+            except Exception as e:                    # an estimate that fails costs the figures, nothing else
+                answer = (asked, None, str(e))
+            try:
+                self.costed.emit(*answer)
+            except RuntimeError:                      # the window has been closed meanwhile
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_costs(self, asked: int, cost, error: str):
+        if asked != self._asking:
+            return                                    # an older question
+        if cost is None:
+            self.cost_compare.setText(f"{wording.COST_UNKNOWN} {error}")
+            self.cost_pages.setText("")
+            return
+        fmt = pipeline.fmt_duration
+        self.cost_compare.setText(wording.cost_undetermined(cost["esias"], cost["unscreened"], cost["undetermined_seconds"],
+                                                            fmt(cost["undetermined_seconds"])))
+        self.cost_pages.setText(wording.cost_count(cost["esias"], cost["pages"], fmt(cost["page_seconds"])))
+
+
 # ---------------------------------------------------------------- settings
 class SettingsTab(QWidget):
     saved = Signal()
@@ -2441,24 +2827,7 @@ class SettingsTab(QWidget):
             f2.addRow(lbl, w)
         f2.addRow("Logo", lr)
         f2.addRow("", lb)
-        self.finding_order = QComboBox()                  # how the findings of one status follow each other
-        for key in config.FINDING_ORDERS:
-            self.finding_order.addItem(wording.ORDER_LABELS[key], key)
-        self.finding_order.setCurrentIndex(self.finding_order.findData(s["report"]["finding_order"]))
-        order_note = Wrapped(wording.order_about(s["report"]["finding_order"]), objectName="caption")
-        self.finding_order.currentIndexChanged.connect(
-            lambda *_: order_note.setText(wording.order_about(self.finding_order.currentData())))
-        f2.addRow(wording.ORDER_LABEL, self.finding_order)
-        f2.addRow(order_note)                             # across the box: a few lines, not a narrow column
-        self.pdf_each = QCheckBox(wording.PDF_EACH)       # a choice for every run, so it is kept here
-        self.pdf_each.setToolTip(wording.PDF_EACH_TIP)
-        self.pdf_each.setChecked(s["report"]["pdf_after_run"])
-        f2.addRow("PDF", self.pdf_each)
-        self.count_contents = QCheckBox(wording.COUNT_CONTENTS)
-        self.count_contents.setToolTip(wording.COUNT_CONTENTS_TIP)
-        self.count_contents.setChecked(s["report"]["count_contents"])
-        f2.addRow(self.count_contents)
-        f2.addRow(Wrapped(wording.COUNT_CONTENTS_TIP, objectName="caption"))
+        f2.addRow(Wrapped(wording.REPORT_BOX_NOTE, objectName="caption"))
         # Side by side, as the model and its instructions above: a few short fields do not need
         # the whole width of the page.
         pair = QHBoxLayout()
@@ -2631,9 +3000,6 @@ class SettingsTab(QWidget):
         s["org"].update(name=self.org_name.text().strip(), department=self.org_dept.text().strip(),
                         country=self.org_country.text().strip(), prepared_by=self.prepared_by.text().strip(),
                         report_footer=self.footer.text().strip())       # the logo is kept when it is chosen
-        s["report"]["pdf_after_run"] = self.pdf_each.isChecked()
-        s["report"]["count_contents"] = self.count_contents.isChecked()
-        s["report"]["finding_order"] = self.finding_order.currentData()
         return s
 
     def save(self):
@@ -3326,6 +3692,7 @@ class MainWindow(QMainWindow):
         self.con = dbm.connect()
         tabs = self.tabs = QTabWidget()
         self.docs = DocumentsTab(self.con)
+        self.reporting = ReportingTab(self.docs)
         self.analysis = AnalysisTab(self.con, self.docs)
         self.results = ResultsTab(self.con)
         self.conversation = ConversationTab(self.con)
@@ -3333,13 +3700,17 @@ class MainWindow(QMainWindow):
         self.prompts = InstructionsDialog(self)      # opened from the Settings tab
         self.instructions = self.prompts.panel
         self.help = HelpTab()
-        for w, name in ((self.docs, "Documents"), (self.analysis, "Analysis"), (self.results, "Results"), (self.conversation, "Conversation"), (self.settings, "Settings"),
+        for w, name in ((self.docs, "Documents"), (self.reporting, wording.REPORT_TAB), (self.analysis, "Analysis"),
+                        (self.results, "Results"), (self.conversation, "Conversation"), (self.settings, "Settings"),
                         (self.help, "Help")):
             tabs.addTab(w, name)
         self.settings.instructions_wanted.connect(self.prompts.open_)
         self.instructions.saved.connect(self.settings.show_own_wordings)
         self.instructions.saved.connect(lambda: activity.note(wording.LOG_INSTRUCTIONS))
         self.analysis.finished.connect(self.results.refresh_list)
+        self.analysis.finished.connect(lambda *_: self.reporting.refresh_costs())
+        self.reporting.changed.connect(self.analysis.estimate_soon)         # what is compared and counted is a choice there
+        self.analysis.running.connect(self.reporting.set_busy)
         self.analysis.running.connect(self.docs.set_busy)
         self.analysis.running.connect(self.conversation.set_busy)
         self.docs.reread.connect(lambda doc_id: (tabs.setCurrentWidget(self.analysis),
@@ -3356,7 +3727,7 @@ class MainWindow(QMainWindow):
         where = {"documents": self.docs, "analysis": self.analysis, "results": self.results}
         for strip in (self.docs.next, self.analysis.next):       # "next step" at the foot of the first two tabs
             strip.go.connect(lambda name: tabs.setCurrentWidget(where[name]))
-        tabs.currentChanged.connect(lambda i: self.results.refresh_list() if i == 2 else None)
+        tabs.currentChanged.connect(lambda i: self.results.refresh_list() if tabs.widget(i) is self.results else None)
         tabs.setDocumentMode(False)        # the pane draws the line under the row of tabs (see theme.QSS)
         head = QWidget(objectName="header")
         hl = QHBoxLayout(head)
