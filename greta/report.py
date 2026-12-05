@@ -450,8 +450,9 @@ def steps_text(d: dict) -> str:
             f"ESIA matters, general or conditional duties, or neither; ({n['esia_scans']}) such pages of the report read; "
             f"({n['commitments']}) commitments, and statements that something is already in place, extracted from the "
             f"report; ({n['facts']}) project facts; ({n['summary']}) summary; ({n['applicability']}) requirements screened "
-            f"for applicability; ({n['gap']}) requirements compared with the most similar commitments and statements in "
-            "the report by an AI model. This report was then written. Quotes are verified against the source text."
+            f"for applicability, and those set aside looked at once more in the report's own text; ({n['gap']}) "
+            "requirements compared with the most similar commitments and statements in the report by an AI model. "
+            "This report was then written. Quotes are verified against the source text."
             + (" " + wording.looked_method(d["n_looked_all"]) if d.get("n_looked_all") else ""))
 
 

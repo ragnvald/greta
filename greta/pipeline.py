@@ -735,8 +735,38 @@ class Pipeline:
 
     def applic_sig(self, did, reqs) -> str:
         look = [r["id"] for r in reqs if r["method"] == search.REPORT]
+        doc = self._doc(did)      # what is set aside is looked at again in the report's own text, which counts too
+        again = [instructions.current("aside"), search.ASIDE_VERSION, search.SEARCH_VERSION, doc["sha"],
+                 pdf_text.ocr_mark(doc["sha"]), lang.mark(), lawtext.VERSION]
         return _sig(self.brief_of(did), [r["id"] for r in reqs], instructions.current("applicability"),
-                    instructions.current("laws"), *([look, gap.APPLIC_REPORT_NOTE] if look else []))
+                    instructions.current("laws"), *([look, gap.APPLIC_REPORT_NOTE] if look else []), *again)
+
+    def _look_again(self, doc, reqs: list[dict], label: str) -> dict[str, dict]:
+        """Requirements the screen set aside, asked about once more on passages of the report itself
+        (`search.ASIDE_SYSTEM`) → {key: {"quote", "page"}} for those the report shows to concern the
+        project. One for which no answer can be used, asked twice, stays as the screen left it."""
+        language = lang.current()
+        index = search.Index(search.passages(load_pages(doc["relpath"], doc["sha"]), language), language)
+        annex = extract.annex_pages(doc["relpath"], doc["sha"])
+        law = lawtext.in_folder(self.con)
+        system = instructions.current("aside")
+        in_pages = lambda hits: sorted(hits, key=lambda c: (c.p_from, c.p_to))
+        pending = [(r, in_pages(hits[:search.ASIDE])) for r in reqs for hits in [index.ranked(r, [])] if hits]
+        back = {}
+        for attempt in range(2):
+            if not pending:
+                break
+            jobs = [(system, search.find_prompt(r, hits, annex, search.ANNEX_NOTE), (r, hits)) for r, hits in pending]
+            answered = set()
+            for (r, hits), data in self._run_calls("applicability", jobs, ROLE["applicability"], label, reuse=attempt == 0):
+                v = search.parse_aside(data, hits, law)
+                if v:
+                    answered.add(r["key"])
+                    if v["concerns"]:
+                        back[r["key"]] = v
+            pending = [(r, hits) for r, hits in pending if r["key"] not in answered]
+        self.log("  " + wording.looked_again(len(reqs), len(back)))
+        return back
 
     def step_applicability(self, reg_ids, eia_ids):
         reqs = self.universe(reg_ids)
@@ -794,6 +824,14 @@ class Pipeline:
             # looking costs little and silence decides nothing: only a clear "no" sets aside
             answers.update({k: (("yes", "Not excluded: " + why) if a == "unclear" else (a, why))
                             for k, (a, why) in content.items()})
+
+            # (iii) what was set aside clause by clause is looked at once more, on the report's own words; not
+            # what is about the report's content, which the comparison searches for anyway
+            doubted = [r for r in rest if not about_content(r) and r["scope"] != "general"
+                       and answers.get(r["key"], ("",))[0] == "no"]
+            if doubted:
+                for k, v in self._look_again(doc, doubted, label + " · looking again").items():
+                    answers[k] = ("unclear", wording.back_after_all(answers[k][1], v["quote"], v["page"]))
 
             self.con.execute("DELETE FROM applicability WHERE eia_id=?", (did,))      # one short transaction
             for r in reqs:
@@ -1257,6 +1295,7 @@ def counted_down(left: int, seconds: float, done: int, total: int, at: int | Non
 
 REQS_PER_CHUNK = 1.2      # ESIA-relevant developer requirements a gated chunk yields on average
 APPLICABLE_SHARE = 0.5    # share that survives the applicability filter
+ASIDE_SHARE = 0.2         # share set aside clause by clause and asked about again (57 of 255, Atlantia)
 REPORT_SHARE = 0.3        # share looked up in the report's text, before a law is sorted (a guess)
 CHECKS_PER_LOOK = 0.8     # short questions about a quote, per requirement looked up (measured, small hydropower)
 LOOK_CALLS = 1.5          # model calls per requirement looked up: one look, often a second (measured, small hydropower)
@@ -1451,8 +1490,9 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
             S["summary"].chars += 4000
         if redo_esias or not app_done:
             n = 1 + math.ceil(n_reqs / gap.APPLIC_BATCH)
-            S["applicability"].calls += n
-            S["applicability"].chars += n * 5000
+            again = math.ceil(n_reqs * ASIDE_SHARE)       # one each for those the screen sets aside
+            S["applicability"].calls += n + again
+            S["applicability"].chars += n * 5000 + again * 9000
             S["applicability"].approx = True
         est.esias_todo += 1
         if app_done and com_done:

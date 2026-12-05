@@ -38,7 +38,7 @@ SET_LIMIT = 1_000_000                               # bytes: far more than every
 
 # The order the window shows them in: the order the analysis uses them.
 ORDER = ("requirements", "guidance", "scope", "general", "method", "terms", "commitments", "facts", "profile", "summary",
-         "laws", "applicability", "gap", "find", "check")
+         "laws", "applicability", "aside", "gap", "find", "check")
 
 
 @dataclass(frozen=True)

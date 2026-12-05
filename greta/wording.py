@@ -961,6 +961,20 @@ def part_found(page: int) -> str:
     return f"{PART_FOUND}: see page {page}."
 
 
+def back_after_all(reason: str, quote: str, page: int) -> str:
+    """The reason of a requirement the screening set aside and the report's own words brought back."""
+    why = f" ({reason.rstrip('.')})" if reason else ""
+    short = quote if len(quote) <= 160 else quote[:158].rsplit(" ", 1)[0] + "…"
+    return (f"Set aside at first by the description of the project{why}, but the report says “{short}” (p.{page}), "
+            "so it is compared all the same.")
+
+
+def looked_again(n: int, back: int) -> str:
+    """A line of a run."""
+    return (f"{n} set aside {'was' if n == 1 else 'were'} looked at again in the report's text: {back} "
+            f"{'concerns' if back == 1 else 'concern'} the project after all")
+
+
 def found_though_screened(rationale: str, reason: str) -> str:
     reason = f" ({reason.rstrip('.')})" if reason else ""
     return (f"{rationale} Listed although the screening judged that it does not apply{reason}: the report deals "
@@ -1366,6 +1380,9 @@ INSTRUCTION = {     # key → (name, the step it is used in, what it decides)
              "Which whole laws are set aside because they govern something the project does not involve."),
     "applicability": ("Requirements that apply", "applicability",
                       "Whether a requirement applies to this project, judged on the project's characteristics."),
+    "aside": ("What is set aside, looked at again", "applicability",
+              "Whether a requirement the screening set aside concerns the project after all, judged on passages "
+              "of the report itself."),
     "gap": ("Comparison (gap analysis)", "gap",
             "How the model judges whether what the report says answers a requirement: covered, partial or "
             "missing. It judges the substance, not the wording."),
@@ -1886,7 +1903,9 @@ def own_instructions_note(keys: list[str]) -> str:
 UNCERTAIN_MARK = "uncertain whether it applies"
 UNCERTAIN_FILTER = "Uncertain whether it applies"
 UNCERTAIN_HEADING = "6. Applicability undetermined — for the reviewer to decide"
-UNCERTAIN_INTRO = ("The project description did not allow a decision on whether these requirements apply. Each was "
+UNCERTAIN_INTRO = ("For these requirements it is not settled whether they apply: the project description did not allow "
+                   "a decision, or the screening set them aside and the report’s own words speak against that, as the "
+                   "reason given with each says. Each was "
                    "compared with the report all the same, apart from the others, so that the answer is at hand once "
                    "the reviewer has decided. None of these findings is counted in section 2. One that is missing or "
                    "partial is a gap only if the requirement applies to this project.")
@@ -1906,7 +1925,9 @@ def uncertain_tally(c: dict) -> str:
 def undetermined_further(unclear: int, c: dict) -> str:
     """The result at a glance: the requirements it could not be decided about, and what came of
     comparing them all the same. `c`: the findings on them, none for an analysis made before."""
-    text = f"For a further {unclear} it could not be decided whether they apply (section 6)."
+    if not unclear:
+        return "No requirement was left undetermined."
+    text = f"For a further {unclear} it could not be decided whether {'it applies' if unclear == 1 else 'they apply'} (section 6)."
     compared = sum(c.values())
     if not compared:
         return text

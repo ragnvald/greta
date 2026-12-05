@@ -64,7 +64,7 @@ the laws, the “Riverbend Solar Farm”, the companies and the findings are inv
 <tr><td>5. Commitments</td><td>Reads the ESIA and extracts what the proponent promises to do, and what the report says is already in place (a permit held, a connection to the public sewer, a consultation that took place).</td></tr>
 <tr><td>6. Project facts</td><td>Finds the project name, proponent, consultant, location, area, dates and coordinates, and describes what the project does and uses: water supply, wastewater, land, nearby rivers and protected areas, fuel and chemicals, approvals already held.</td></tr>
 <tr><td>7. Summary</td><td>Writes a short description of the project.</td></tr>
-<tr><td>8. Applicability filter</td><td>Decides, from those project characteristics, which requirements this project triggers (a hotel on public water does not trigger the rules on water licences).</td></tr>
+<tr><td>8. Applicability filter</td><td>Decides, from those project characteristics, which requirements this project triggers (a hotel on public water does not trigger the rules on water licences). What it sets aside is looked at once more against the report's own words: where the report shows that the project has what the requirement is about, it is compared after all, apart from the others.</td></tr>
 <tr><td>9. Gap analysis</td><td>Each requirement that applies is checked and marked <b>covered</b>, <b>partial</b> or <b>missing</b>. So is one for
 which it could not be decided whether it applies; its finding is kept apart and counted in no figure. A duty to do something is compared with the most relevant commitments and statements. A requirement about what the report must <b>contain</b> (that something is described, mapped or assessed) is <a href="#content">looked up in the report's own text</a>.</td></tr>
 <tr><td>Report</td><td>Produces a PDF (and, on request, a Word file) with the findings and their sources.</td></tr>
@@ -153,7 +153,7 @@ findings, and with a search model the whole text of the ticked reports. A hosted
 read its terms. With models on your own computer none of this leaves it. Where the working folder lies matters too:
 see <a href="#files">Where GRETA keeps its files</a>.</p>
 <h3>Prompts (language model instructions)</h3>
-<p>A prompt is the instruction a language model is given together with the text it is to read. GRETA has fifteen of them,
+<p>A prompt is the instruction a language model is given together with the text it is to read. GRETA has sixteen of them,
 and here you can read them and put them in your own words, to adapt GRETA to a particular subject or field. The
 button opens the window described under <a href="#instructions">Instructions — what the model is told</a>. Nothing
 needs to be done here before the first run: GRETA's standard wording is in force until you change it.</p>
@@ -624,7 +624,7 @@ to the model are not among those you can word anew.</p>
 <p class="pic"><a href="img/gui_instructions.png"><img src="img/thumb/gui_instructions.png" width="520"></a><br><span class="hint">Click the picture to enlarge it.</span></p>
 <p>Every time GRETA asks the language model something, it gives it an instruction: what to look for and how to
 judge. Such an instruction is often called a <b>prompt</b>. On the Settings tab, in the box <b>Prompts
-(language model instructions)</b> beside the connection, the button <b>View and change the instructions…</b> opens a window with the fifteen
+(language model instructions)</b> beside the connection, the button <b>View and change the instructions…</b> opens a window with the sixteen
 instructions in the order the analysis uses them. The window can stay open beside the main window.</p>
 <p>You can read the instructions to see how GRETA works, and you can put any of them in your own words. <b>This is
 how you adapt GRETA to a particular subject or field</b>, such as mining, hydropower or biodiversity: tell the model
@@ -643,6 +643,7 @@ what matters there, in the instruction for the step it concerns.</p>
 <tr><td>Project summary</td><td>Analysing an ESIA · step 7</td><td>How the short summary of the project is written.</td></tr>
 <tr><td>Laws that apply</td><td>Analysing an ESIA · step 8</td><td>Which whole laws are set aside because they govern something the project does not involve.</td></tr>
 <tr><td>Requirements that apply</td><td>Analysing an ESIA · step 8</td><td>Whether a requirement applies to this project, judged on the project's characteristics.</td></tr>
+<tr><td>What is set aside, looked at again</td><td>Analysing an ESIA · step 8</td><td>Whether a requirement the screening set aside concerns the project after all, judged on passages of the report itself.</td></tr>
 <tr><td>Comparison (gap analysis)</td><td>Analysing an ESIA · step 9</td><td>How the model judges whether what the report says answers a requirement: covered, partial or missing. It judges the substance, not the wording.</td></tr>
 <tr><td>What the report contains</td><td>Analysing an ESIA · step 9</td><td>How the model judges whether passages of the report hold what a requirement asks the report to contain.</td></tr>
 <tr><td>Does the quote show it</td><td>Analysing an ESIA · step 9</td><td>A second question about each passage quoted as showing that the report contains a matter: whether it does show it.</td></tr>
@@ -766,7 +767,10 @@ text was produced by text recognition when they were scanned are named, because 
 <tr><td><span style="color:#C0392B"><b>Missing</b></span></td><td>No commitment on the matter was found in the ESIA.</td>
 <td>Treat it as a question to the proponent. The matter may be handled in a permit or another document.</td></tr>
 </table>
-<p><b>Uncertain whether it applies</b>: the description of the project did not allow a decision. The requirement was
+<p><b>Uncertain whether it applies</b>: the description of the project did not allow a decision, or the screening set
+the requirement aside and the report's own words speak against that. The screening goes by a short description, and
+can take a project that breaks a rule for one the rule does not concern; the second look catches some of these, not
+all, so check section 5 of the report too. The requirement was
 compared all the same, and its finding is in none of the figures. Decide first whether it applies; only then is
 “missing” or “partial” a gap.</p>
 <p><b>A requirement about what the report must contain</b> reads a little differently. <b>Covered</b> means that a

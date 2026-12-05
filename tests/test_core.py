@@ -1780,3 +1780,10 @@ def test_only_ollama_tells_which_models_read_pictures(monkeypatch):
     assert llm.vision_models({"provider": "ollama"}, ["eyes", "words"]) == ["eyes"]
     assert llm.vision_models({"provider": "ollama"}, ["old"]) is None
     assert llm.vision_models({"provider": "openai"}, ["eyes"]) is None
+
+
+def test_what_is_undetermined_is_said_in_grammar_and_not_at_all_when_there_is_none():
+    from greta import wording as w
+    none = {"covered": 0, "partial": 0, "missing": 0}
+    assert w.undetermined_further(0, none) == "No requirement was left undetermined."
+    assert "whether it applies" in w.undetermined_further(1, none) and "whether they apply" in w.undetermined_further(2, none)

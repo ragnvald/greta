@@ -37,10 +37,11 @@ class FakeModel:
     def __init__(self):
         self.calls, self.skip, self.hook, self.fresh, self.users, self.systems = [], set(), None, [], [], {}
         self.never = set()
+        self.concerns = ("", "")      # (a word of a requirement, the sentence quoted for it)
 
     KINDS = {"requirements": "req", "guidance": "guide", "commitments": "commit", "scope": "scope", "general": "general", "facts": "facts",
              "profile": "profile", "summary": "summary", "laws": "law", "applicability": "applic", "gap": "gap",
-             "method": "method", "terms": "terms", "find": "find", "check": "check"}
+             "method": "method", "terms": "terms", "find": "find", "check": "check", "aside": "aside"}
 
     def __call__(self, role, system, user, *, settings=None, max_tokens=3000, **kw):
         # Which instruction this is, is told by the sentence that fixes the form of the answer: it
@@ -81,6 +82,10 @@ class FakeModel:
                     "severity": "medium", "rationale": "ok" if hit else "nothing on this"}
         if kind == "check":
             return {"shows": "yes", "reason": "it says so"}
+        if kind == "aside":           # what is set aside concerns the project only where a test says so
+            word, said = self.concerns
+            hit = word and word in user.split("PASSAGES:")[0]
+            return {"concerns": "yes" if hit else "no", "quote": said if hit else "", "reason": "x"}
         if kind == "general":
             return {"results": [{"id": i, "generic": "inspectors" in t} for i, t in drop(rows)]}
         if kind == "facts":
@@ -1300,3 +1305,34 @@ def test_a_lock_left_by_a_program_that_has_ended_is_taken_over(tmp_path):
     finally:
         running.kill()
         running.wait()
+
+
+def test_what_is_set_aside_is_looked_at_again_and_comes_back_only_with_the_reports_words(env):
+    con, fake, _ = env
+    fake.concerns = ("dam", "The proponent will store hazardous waste in bunded containers.")
+    ok, log = run(con)
+    assert ok and "aside" in fake.calls
+    back = con.execute("SELECT a.applies, a.reason, r.id FROM applicability a JOIN requirements r ON r.id=a.req_id "
+                       "WHERE a.eia_id=3 AND r.text LIKE '%dam%'").fetchone()
+    assert back["applies"] == "unclear" and "Set aside at first" in back["reason"] and "bunded containers" in back["reason"]
+    assert scalar(con, "SELECT COUNT(*) FROM gaps WHERE eia_id=3 AND req_id=?", back["id"]) == 1        # compared
+    d = report.collect(con, 3, SETTINGS)
+    assert not d["incomplete"] and any(f["req_id"] == back["id"] for f in d["uncertain"])                # kept apart
+    assert not any(f["req_id"] == back["id"] for f in d["findings"])
+    assert any("looked at again in the report's text: 1 concerns the project after all" in line for line in log)
+    fake.calls.clear()
+    assert run(con)[0] and not fake.calls                              # nothing is asked a second time
+
+
+def test_a_second_look_without_a_quote_of_the_report_leaves_the_requirement_set_aside(env):
+    con, fake, _ = env
+    fake.concerns = ("dam", "The proponent will raise a dam of forty metres across the river.")      # not in the report
+    assert run(con)[0]
+    assert scalar(con, "SELECT a.applies FROM applicability a JOIN requirements r ON r.id=a.req_id "
+                       "WHERE a.eia_id=3 AND r.text LIKE '%dam%'") == "no"
+    from greta import search
+    hit = [pdf_text.Chunk("[[PAGE 1]]\nThe pit will be left open on 35 hectares at any time.", 1, 1)]
+    said = "The pit will be left open on 35 hectares at any time."
+    assert search.parse_aside({"concerns": "yes", "quote": said}, hit) == {"concerns": True, "quote": said, "page": 1}
+    assert search.parse_aside({"concerns": "no", "quote": said}, hit)["concerns"] is False
+    assert search.parse_aside({"concerns": "perhaps"}, hit) is None and search.parse_aside([], hit) is None

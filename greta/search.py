@@ -246,10 +246,49 @@ def parse_find(data, hits: list[Chunk], law=None) -> dict | None:
             "rationale": str(data.get("rationale") or "")[:400], "asked": quote, "law": repeats}
 
 
+# ---------------------------------------------- what the screen sets aside, looked at again
+# The screen of what applies goes by a short description of the project, and takes a breach for a reason
+# not to apply ("the site exceeds the 20-hectare open area limit"). What it sets aside is therefore asked
+# about once more, one requirement to a question, on passages of the report itself. A "yes" with a quote
+# of the report makes it undetermined: compared, and counted in no figure. Tried on Atlantia (2026-12-05).
+ASIDE_SYSTEM = """You check whether a requirement of a law concerns a project. You get one requirement and passages \
+from the project's own report (an ESIA/EIA report), each starting with its page marker. Say whether the passages \
+show that the project has, does or plans what the requirement regulates: the activity, structure, substance, \
+discharge, people, place or event it is about.
+Whether the project meets the requirement does not matter. A project that goes beyond a limit, does less than is \
+asked, or arranges the matter another way than the law demands is one the requirement concerns.
+Return JSON: {"concerns": "yes"|"no", "quote": str, "reason": str}
+- "yes": a sentence of the passages shows that the project has what the requirement regulates.
+- "no": the passages show nothing of it, or show that the project has nothing of the kind (no dam, no health care, \
+no household that moves).
+"quote": for "yes", copy VERBATIM the one sentence or table line from the passages that shows it (max 300 \
+characters), from one place only. Empty for "no".
+"reason": max 25 words."""
+ASIDE = 6                   # passages shown
+ASIDE_VERSION = 1           # part of the screening's signature: another rule here, and it is due again
+
+
+def parse_aside(data, hits: list[Chunk], law=None) -> dict | None:
+    """Does the requirement concern the project after all? → {"concerns", "quote", "page"}, or None when
+    the answer cannot be used. A yes counts only with a quote that is found in the passages and does not
+    repeat a law (`law`: a `lawtext.LawWords`)."""
+    if not isinstance(data, dict):
+        return None
+    said = str(data.get("concerns", "")).strip().lower()
+    if said not in ("yes", "no"):
+        return None
+    quote, page = str(data.get("quote") or "").strip(), None
+    if said == "yes" and not (law is not None and law.holds(quote)):
+        page = next((n for n in (locate_quote(quote, c) for c in hits) if n is not None), None)
+    return {"concerns": page is not None, "quote": quote if page is not None else "", "page": page}
+
+
 # ------------------------------------------------------------ instructions
 # See the end of extract.py: the wording in force comes from `instructions.current(key)`.
 _LIST = r'Return JSON: \{"results": \[.*?\]\}'
 instructions.define("method", "scope", METHOD_SYSTEM, _LIST)
 instructions.define("terms", "scope", TERMS_SYSTEM, r'Return JSON: \{"terms": \[str\]\}')
 instructions.define("find", "gap", FIND_SYSTEM, r'Return JSON: \{"status": .*?"rationale": str\}')
+instructions.define("aside", "applicability", ASIDE_SYSTEM,
+                    r'Return JSON: \{"concerns": "yes"\|"no", "quote": str, "reason": str\}')
 instructions.define("check", "gap", CHECK_SYSTEM, r'Return JSON: \{"shows": "yes"\|"no", "reason": str\}')
