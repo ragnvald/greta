@@ -134,10 +134,13 @@ def count(relpath: str, sha: str, settings: dict, cancelled=lambda: False, worke
 
     def ask(png: bytes):
         try:
-            for _attempt in range(2):
-                answer = parse(llm.look_json("extract", PROMPT, png, settings=settings))
-                if answer:
-                    return answer
+            with llm.breakable(cancelled):
+                for _attempt in range(2):
+                    answer = parse(llm.look_json("extract", PROMPT, png, settings=settings))
+                    if answer:
+                        return answer
+        except llm.Stopped:
+            pass
         except llm.LLMError as e:
             stopped.append(e)
         return None

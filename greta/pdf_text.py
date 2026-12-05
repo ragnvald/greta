@@ -685,7 +685,10 @@ def ensure_ocr(relpath: str, sha: str, cancelled=lambda: False, workers: int = 1
 
     def read_one(pic):
         try:
-            return _model_reading(who["settings"], pic) if by_model else _tesseract(exe, pic)
+            with llm.breakable(cancelled):
+                return _model_reading(who["settings"], pic) if by_model else _tesseract(exe, pic)
+        except llm.Stopped:
+            return None
         except llm.LLMError as e:
             stopped.append(e)
             return None

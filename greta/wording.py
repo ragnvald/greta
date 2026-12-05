@@ -322,14 +322,14 @@ def window_title(version: str) -> str:
 # Short, and said the same way every time, so that the log can be read down its left edge.
 LOG_OPENED, LOG_CLOSED = "Application opened", "Application closed"
 LOG_SETTINGS, LOG_INSTRUCTIONS, LOG_DEMO = "Settings saved", "Instructions changed", "Demonstration documents added"
-LOG_CANCEL = "Stop pressed: the run stops after the model call in progress"
+LOG_CANCEL = "Stop pressed: the run is stopping"
 # The button that stops a run: beside "Run analysis", and in the header of the window while a
 # run goes on, so that it can be reached from every tab. Red while there is something to stop.
 STOP = "■  Stop"
-STOP_TIP = ("Stops the analysis after the model call that is in progress. Everything finished so far is kept; "
-            "press “Run analysis” later to go on from there.")
+STOP_TIP = ("Stops the analysis at once: what the model is working on is broken off. Everything finished so far is "
+            "kept; press “Run analysis” later to go on from there.")
 STOPPING = "Stopping…"
-STOPPING_LINE = "Stopping after the model call in progress… Everything finished so far is kept."
+STOPPING_LINE = "Stopping… Everything finished so far is kept."
 # A requirement the model would not sort, after it was asked alone: it is compared with the
 # report, to be safe, and the law is ready all the same: a law must become ready in one run,
 # and asking again in a later run is not likely to mend it.
@@ -514,11 +514,11 @@ def next_analysis(laws: int, ready: int, esias: int, todo: int | None, running: 
 
 
 # ---------------------------------------------------------------- Analysis tab: doing it again
-# Doing it again is something the user does, so it is a button, not a box to tick: the button
-# opens a list of the two things that can be done again, and each asks before it starts.
-AGAIN_BUTTON = "Read or analyse again"
-# The frame on the Analysis tab that holds what a run is to do, and the button that starts it:
-# a box for each part with its documents under it. The ticks of the documents are those of the
+# A run does what is not done. What is done is gone through again only when one of the two ticks
+# beside "Run analysis" is set; the table then shows what that takes, the run asks before it starts,
+# and the tick is taken away again.
+# The frame on the Analysis tab that holds what a run is to do: a box for each part with its
+# documents under it. The ticks of the documents are those of the
 # Documents tab; the box of a part says whether that part is done.
 RUN_TITLE = "What to run"
 PART = {"regulation": "Prepare the laws", "eia": "Analyse the ESIA reports"}
@@ -529,17 +529,24 @@ PART_TIP = {"regulation": ("Reads the ticked laws that are not ready yet. Each l
 PART_LAWS_HELD = ("An ESIA report is compared with prepared laws, so the ticked laws are always prepared first. Untick "
                   "“Analyse the ESIA reports” to prepare the laws only.")
 RUN_COLUMNS = {"regulation": ("Law", "Status"), "eia": ("ESIA report", "Status")}
-NOTHING_TO_RUN = "Tick at least one of the two parts above."
-RUN_TIP = ("Runs what is ticked above: prepares the ticked laws that are not ready yet and, when “Analyse the ESIA "
+NOTHING_TO_RUN = "Tick at least one of the two parts under “What to run”."
+RUN_TIP = ("Runs what is ticked under “What to run”: prepares the ticked laws that are not ready yet and, when “Analyse the ESIA "
            "reports” is ticked, analyses each ticked ESIA report against them.")
-LAWS_AGAIN = "Read the ticked laws again"
-ESIAS_AGAIN = "Analyse the ticked ESIAs again"
-AGAIN_HINT = ("Rarely needed. A law or an ESIA report you add or replace is noticed by itself and shows as work to do "
-              "in the table. Use this to have documents that are already done gone through once more, with the model "
-              "asked anew.")
-LAWS_AGAIN_TIP = "Reads the ticked laws from the start, and stops there. You are asked to confirm first."
-ESIAS_AGAIN_TIP = ("Does every step for the ticked ESIA reports again. The laws are not read again. You are asked to "
+LAWS_AGAIN = "Read the laws again"               # the two ticks beside "Run analysis", and the titles of the questions
+ESIAS_AGAIN = "Analyse the ESIA reports again"
+REDO = {"regulation": LAWS_AGAIN, "eia": ESIAS_AGAIN}
+_RARELY = ("Rarely needed: a law or an ESIA report you add or replace is noticed by itself and shows as work to do in "
+           "the table. ")
+LAWS_AGAIN_TIP = _RARELY + "With the tick, the next run reads the ticked laws from the start. You are asked to confirm first."
+ESIAS_AGAIN_TIP = (_RARELY + "With the tick, the next run does every step for the ticked ESIA reports again. You are asked to "
                    "confirm first.")
+REDO_TIP = {"regulation": LAWS_AGAIN_TIP, "eia": ESIAS_AGAIN_TIP}
+
+
+def redo_part_off(kind: str) -> str:
+    return f"Tick “{PART[kind]}” under “{RUN_TITLE}” first."
+
+
 REPORT_BOX = "Your organisation (on the report)"       # the box on Settings
 REPORT_BOX_NOTE = "Which parts a report has, and in which order, is chosen on the Reporting setup tab."
 
@@ -669,26 +676,32 @@ PDF_EACH_TIP = ("When an ESIA has been analysed, its report is written as a PDF 
                 "you can still write the report from the Results tab.")
 
 
-def reread_question(laws: int, esias_affected: int) -> str:
-    """Asked before laws are read again."""
+def reread_question(laws: int, esias_affected: int, now: bool = False) -> str:
+    """Asked before laws are read again. `now`: the ticked ESIA reports are analysed in the same run."""
     them = "it" if laws == 1 else "them"
     text = (f"Read {n_laws(laws)} again from the start?\n\n"
             f"• What was found in {them} earlier is replaced by what is found this time.\n")
     if esias_affected:
-        text += f"• {n_esias(esias_affected)} analysed against {them} must be analysed again afterwards.\n"
+        text += (f"• {n_esias(esias_affected)} analysed against {them} must be analysed again afterwards"
+                 f"{'; those ticked are analysed in this run' if now else ''}.\n")
     return text + ("• It takes about as long as the first reading.\n\n"
                    "This is rarely needed: a law is read again by itself when its file changes.")
 
 
-def reanalyse_ticked_question(esias: int, laws: int) -> str:
-    """Asked before the ticked ESIA reports are analysed again, from the Analysis tab."""
+def reanalyse_ticked_question(esias: int, laws: int, laws_again: bool = False, others: int = 0) -> str:
+    """Asked before the ticked ESIA reports are analysed again, from the Analysis tab. `laws_again`:
+    the ticked laws are read again in the same run; `others`: reports not ticked that rest on them."""
     one = esias == 1
+    about = (f"The laws are read again first, and what was found in them earlier is replaced too." if laws_again else
+             "The laws are not read again; a ticked law that has not been read yet is read first.")
+    rest = (f"• {n_esias(others)} that {'is' if others == 1 else 'are'} not ticked must be analysed again afterwards, "
+            f"because the laws are read again.\n" if others else "")
     return (f"Analyse {n_esias(esias)} again from the start?\n\n"
             f"• Every step is done again and the model is asked anew: what was found in the {'report' if one else 'reports'} "
             f"earlier is replaced by what is found this time.\n"
-            f"• {'It is' if one else 'They are'} compared with the {n_laws(laws)} ticked on the Documents tab. The laws are "
-            f"not read again; a ticked law that has not been read yet is read first.\n"
-            f"• It takes about as long as the first analysis.\n\n"
+            f"• {'It is' if one else 'They are'} compared with the {n_laws(laws)} ticked on the Documents tab. {about}\n"
+            f"{rest}"
+            f"• It takes about as long as the first {'reading and analysis' if laws_again else 'analysis'}.\n\n"
             f"This is rarely needed: an ESIA is analysed again by itself when its file changes.")
 
 

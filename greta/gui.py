@@ -1132,14 +1132,15 @@ class AnalysisTab(QWidget):
     and found, what is left and how long that takes; the table is looked at afresh for
     every document of a run, so after a run it is the overview of what was done.
     The table opens as three lines, the two parts and what they come to; a click on the line
-    of a part shows its steps. Under it, “What to run” is one frame with what a run is to do
-    and the button that starts it: a box for each part with its documents and their ticks
-    (those of the Documents tab). "Run analysis" does what is ticked; with “Analyse the ESIA
-    reports” unticked it prepares the laws alone and needs no ESIA. "Read or analyse again"
-    opens the two things that can be done once more, and each asks first."""
+    of a part shows its steps. Under it, “What to run” holds a box for each part with its
+    documents and their ticks (those of the Documents tab). "Run analysis" and "Stop" stand at
+    the top, beside the box that says what the tab is for. "Run analysis" does what is ticked;
+    with “Analyse the ESIA reports” unticked it prepares the laws alone and needs no ESIA. The
+    two ticks beside the button have what is done already done again: the table then shows what
+    that takes, and the run asks before it starts."""
     finished = Signal()
     running = Signal(bool)
-    stopping = Signal()                  # Stop was pressed: the run ends after the model call in progress
+    stopping = Signal()                  # Stop was pressed: the run is ending
     state = Signal(str)                  # for the window's header, seen from every tab: running, finished… ("" = neither)
 
     def __init__(self, con, docs: DocumentsTab):
@@ -1170,7 +1171,11 @@ class AnalysisTab(QWidget):
         self.sel_label = Wrapped()                       # what is ticked: the last line of the box
         self.sel_label.setTextFormat(Qt.RichText)        # the line has no tags when nothing is ticked
         box.under(self.sel_label)
-        lay.addWidget(box)
+        top = QHBoxLayout()                              # the box of the tab, and beside it what starts and stops a run
+        top.setSpacing(10)
+        top.addWidget(box, 1)
+        top.addWidget(self._run_box())
+        lay.addLayout(top)
         self.status = box = QGroupBox(wording.STATUS_TITLE)
         v = QVBoxLayout(box)
         self.table = QTableWidget(0, 4)                 # step | done so far | still to do | estimated time
@@ -1196,34 +1201,7 @@ class AnalysisTab(QWidget):
         self.total_label.hide()
         v.addWidget(self.total_label)
         lay.addWidget(box)
-        row = QHBoxLayout()                 # a row of its own: the window must also fit a small screen
-        # Doing it again is a deed, not a state: a button that opens the two things that can be
-        # done again. Each asks before it starts.
-        self.btn_again = QPushButton(wording.AGAIN_BUTTON)
-        self.btn_again.setToolTip(wording.AGAIN_HINT)
-        menu = QMenu(self.btn_again)
-        menu.setToolTipsVisible(True)
-        for text, tip, how in ((wording.LAWS_AGAIN, wording.LAWS_AGAIN_TIP, {"laws_only": True, "reread": True}),
-                               (wording.ESIAS_AGAIN, wording.ESIAS_AGAIN_TIP, {"force": True})):
-            act = menu.addAction(text + "…")
-            act.setToolTip(tip)
-            act.triggered.connect(lambda _=False, how=how: self.start(**how))
-        self.btn_again.setMenu(menu)
-        row.addWidget(self.btn_again)
-        row.addStretch()
-        self.btn_est = QPushButton("Update estimate")
-        self.btn_est.clicked.connect(lambda _=False: self.update_estimate())
-        self.btn_run = QPushButton("▶  Run analysis")
-        self.btn_run.setProperty("primary", True)
-        self.btn_run.setToolTip(wording.RUN_TIP)
-        self.btn_run.clicked.connect(lambda _=False: self.start(laws_only=not self.part["eia"].isChecked()))
-        self.btn_cancel = QPushButton(wording.STOP, objectName="stopButton")
-        self.btn_cancel.setToolTip(wording.STOP_TIP)
-        self.btn_cancel.setEnabled(False)
-        self.btn_cancel.clicked.connect(lambda _=False: self.cancel())
-        for b in (self.btn_est, self.btn_run, self.btn_cancel):
-            row.addWidget(b)
-        # What to run, in one frame with the button that runs it: a box for each part, and under it
+        # What to run: a box for each part, and under it
         # the documents with their ticks (the same ticks as on the Documents tab). Analysing an ESIA
         # needs prepared laws, so the box of the laws is held on while the ESIAs are ticked.
         self.choice = QGroupBox(wording.RUN_TITLE)
@@ -1253,7 +1231,6 @@ class AnalysisTab(QWidget):
             cols.addLayout(col, 1)
             self.part[kind], self.pick[kind] = box, tree
         cv.addLayout(cols)
-        cv.addLayout(row)
         lay.addWidget(self.choice)
         self.outcome = Outcome()                # shown when a run has ended, in place of the two below
         lay.addWidget(self.outcome)
@@ -1304,10 +1281,64 @@ class AnalysisTab(QWidget):
         docs.changed.connect(self._selection_changed)
         self._est_timer = QTimer(singleShot=True, interval=600)
         self._est_timer.timeout.connect(self.update_estimate)
+        self._look_again = QTimer(self, interval=self.LOOK_EVERY)       # what changed unseen is found all the same
+        self._look_again.timeout.connect(self._refresh_unasked)
+        self._look_again.start()
         self._spin_row, self._spin_frame = None, 0   # the row of the step that is running, and the wheel's turn
         self._spin = QTimer(self, interval=90)
         self._spin.timeout.connect(self._turn)
         self._selection_changed()
+
+    LOOK_EVERY = 30_000                  # milliseconds between two looks at the table that nobody asked for
+
+    def _run_box(self) -> QFrame:
+        """What starts and stops a run, with the two ticks for doing again what is done."""
+        frame = QFrame(objectName="pageBox")
+        row = QHBoxLayout(frame)
+        row.setContentsMargins(14, 8, 10, 8)
+        row.setSpacing(10)
+        ticks = QVBoxLayout()
+        ticks.setSpacing(4)
+        self.redo: dict[str, QCheckBox] = {}
+        for kind in ("regulation", "eia"):
+            tick = QCheckBox(wording.REDO[kind])
+            tick.setToolTip(wording.REDO_TIP[kind])
+            tick.toggled.connect(lambda _on: self._redo_changed())
+            ticks.addWidget(tick)
+            self.redo[kind] = tick
+        row.addLayout(ticks)
+        row.addSpacing(8)
+        self.btn_run = QPushButton("▶  Run analysis")
+        self.btn_run.setProperty("primary", True)
+        self.btn_run.setToolTip(wording.RUN_TIP)
+        self.btn_run.clicked.connect(lambda _=False: self.run_pressed())
+        self.btn_cancel = QPushButton(wording.STOP, objectName="stopButton")
+        self.btn_cancel.setToolTip(wording.STOP_TIP)
+        self.btn_cancel.setEnabled(False)
+        self.btn_cancel.clicked.connect(lambda _=False: self.cancel())
+        row.addWidget(self.btn_run)
+        row.addWidget(self.btn_cancel)
+        return frame
+
+    def redo_chosen(self) -> tuple[bool, bool]:
+        """(read the laws again, analyse the ESIA reports again) as ticked, for the parts that run."""
+        return tuple(self.redo[k].isChecked() and self.part[k].isChecked() for k in ("regulation", "eia"))
+
+    def _redo_changed(self):
+        self._updating()
+        self._est_current = False
+        self._update_next()
+        self._est_timer.start()
+
+    def run_pressed(self):
+        laws_again, esias_again = self.redo_chosen()
+        self.start(laws_only=not self.part["eia"].isChecked(), reread=laws_again, force=esias_again)
+
+    def _refresh_unasked(self):
+        """The table is worked out again now and then, quietly: only while the tab is in sight and
+        nothing else is working it out."""
+        if self.isVisible() and not self._running and not self._est_timer.isActive():
+            self.update_estimate(quiet=True)
 
     # ------------------------------------------------------------ what is ticked
     def _counts(self) -> tuple[int, int, int, int]:
@@ -1398,7 +1429,9 @@ class AnalysisTab(QWidget):
         anything = esias or self.part["regulation"].isChecked()
         self.btn_run.setEnabled(idle and anything)
         self.btn_run.setToolTip(wording.RUN_TIP if anything else wording.NOTHING_TO_RUN)
-        self.btn_again.setEnabled(idle)
+        for kind, tick in self.redo.items():
+            tick.setEnabled(idle and self.part[kind].isChecked())
+            tick.setToolTip(wording.REDO_TIP[kind] if self.part[kind].isChecked() else wording.redo_part_off(kind))
         self.btn_cancel.setEnabled(self._running and not (self.worker and self.worker.cancel.is_set()))
         if not self._running:
             self.btn_cancel.setText(wording.STOP)
@@ -1411,7 +1444,8 @@ class AnalysisTab(QWidget):
         self._est_current = False
         self._est_timer.start()
 
-    def update_estimate(self):
+    def update_estimate(self, quiet: bool = False):
+        """Work the table out again, in a background thread. `quiet`: without saying so."""
         if self._ethread is not None and self._ethread.isRunning():
             self._est_pending = True      # one at a time; re-run when it returns
             return
@@ -1421,8 +1455,13 @@ class AnalysisTab(QWidget):
         # What the run that is going on does from the start is asked of the model anew: stored
         # answers are then not "kept", and the table counts the work.
         on = self._running and self.worker is not None
-        again = pipeline.steps_again(self.worker.force, self.worker.laws_only, self.worker.reread_laws) if on else set()
-        self._updating()
+        if on:
+            again = pipeline.steps_again(self.worker.force, self.worker.laws_only, self.worker.reread_laws)
+        else:                                          # what a press on Run would do again, as ticked
+            laws_again, esias_again = self.redo_chosen()
+            again = pipeline.steps_again(esias_again, False, laws_again)
+        if not quiet:
+            self._updating()
         self._ethread = QThread()
         self._eworker = EstimateWorker(r, e, again, on)
         self._asked_again = set(again) if on else set()
@@ -1622,9 +1661,9 @@ class AnalysisTab(QWidget):
     def start(self, laws_only: bool = False, only_law: int | None = None, only_esia: int | None = None,
               reread: bool = False, force: bool = False):
         """Run analysis (both parts, or the laws alone: `laws_only`), read one law again (`only_law`), or analyse
-        one ESIA again against the ticked laws (`only_esia`). From “Read or analyse again”: the
-        ticked laws read from the start (`reread`, with `laws_only`), or every step for the ticked
-        ESIA reports done again (`force`); both ask first."""
+        one ESIA again against the ticked laws (`only_esia`). With the ticks beside “Run analysis”: the
+        ticked laws read from the start (`reread`), every step for the ticked ESIA reports done again
+        (`force`), or both; the run asks first."""
         if self._running:
             return
         r, e = self.docs.selected("regulation"), self.docs.selected("eia")
@@ -1634,6 +1673,7 @@ class AnalysisTab(QWidget):
             e, laws_only, force, reread = [only_esia], False, True, False
         elif laws_only:
             e, force = [], False
+        asked_by_tick = (reread and only_law is None) or (force and only_esia is None)
         if not r:
             QMessageBox.information(self, "No law ticked", "Tick at least one law under “Prepare the laws”. "
                                     "An ESIA is always analysed against the ticked laws.")
@@ -1646,12 +1686,17 @@ class AnalysisTab(QWidget):
         if not config.model_for(config.load_settings(), "extract"):
             QMessageBox.warning(self, "No model", "Choose a model on the Settings tab first.")
             return
-        if reread and only_law is None and not self._confirm_reread(r):
+        if force and only_esia is None:
+            if QMessageBox.question(self, wording.ESIAS_AGAIN,
+                                    wording.reanalyse_ticked_question(len(e), len(r), laws_again=reread,
+                                                                      others=self._analysed_against(r, e) if reread else 0),
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+        elif reread and only_law is None and not self._confirm_reread(r, now=bool(e)):
             return
-        if force and only_esia is None and QMessageBox.question(
-                self, wording.ESIAS_AGAIN, wording.reanalyse_ticked_question(len(e), len(r)),
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
-            return
+        if asked_by_tick:                       # done once: the next press does what is not done, as usual
+            for tick in self.redo.values():
+                tick.setChecked(False)
         activity.note(wording.log_started(laws_only, len(r), len(e), reread, force), activity.STARTED)
         self._laws_only = laws_only
         self._thread = QThread()
@@ -1675,11 +1720,17 @@ class AnalysisTab(QWidget):
         self.state.emit("▶  Analysis running")
         self._thread.start()
 
-    def _confirm_reread(self, law_ids: list[int]) -> bool:
+    def _analysed_against(self, law_ids: list[int], but: list[int] = ()) -> int:
+        """How many ESIA reports, apart from those in `but`, have results that rest on these laws."""
         q = ",".join("?" * len(law_ids))
-        used = self.con.execute(f"SELECT COUNT(DISTINCT a.eia_id) FROM applicability a JOIN requirements r "
-                                f"ON r.id=a.req_id WHERE r.doc_id IN ({q})", law_ids).fetchone()[0]
-        return QMessageBox.question(self, "Read the laws again", wording.reread_question(len(law_ids), used),
+        used = self.con.execute(f"SELECT DISTINCT a.eia_id FROM applicability a JOIN requirements r "
+                                f"ON r.id=a.req_id WHERE r.doc_id IN ({q})", law_ids).fetchall()
+        return len({row[0] for row in used} - set(but))
+
+    def _confirm_reread(self, law_ids: list[int], now: bool = False) -> bool:
+        """`now`: the ticked ESIA reports are analysed in the same run."""
+        return QMessageBox.question(self, wording.LAWS_AGAIN,
+                                    wording.reread_question(len(law_ids), self._analysed_against(law_ids), now),
                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
 
     def _set_running(self, on: bool):

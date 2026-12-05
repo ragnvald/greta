@@ -151,8 +151,8 @@ Claude models refuse that setting: GRETA then asks without it and allows a longe
 think before they answer. Expect such a run to take longer and cost more, and two runs to differ more. GRETA shows
 how many requests are left, not what they cost.</p>
 <p><b>Changing the model</b> does not make finished work due again: what one model found stays until you have it done
-anew. To use a new model on finished work, choose <b>Read or analyse again</b> on the Analysis tab: first the laws,
-then the ESIAs. A report names the models that did the work, also after you have changed to another.</p>
+anew. To use a new model on finished work, tick <b>Read the laws again</b> and <b>Analyse the ESIA reports again</b>
+beside <b>Run analysis</b> on the Analysis tab. A report names the models that did the work, also after you have changed to another.</p>
 <p class="note"><b>Confidential documents — what leaves your computer.</b> With a hosted service, or a model on
 another computer, this is sent there: the text of the laws and the ESIA reports during a run; a picture of each
 scanned page, if a model reads them; a picture of every page of the ESIA reports, if their
@@ -311,8 +311,8 @@ needed: a law is read again by itself when its file changes. ESIAs analysed agai
 afterwards, and their reports say so until that is done.</td></tr>
 <tr><td><b>Analyse again…</b> (right-click an ESIA)</td><td>Analyses the ESIA again from the start against the ticked laws,
 after a confirmation: every step is done again and the model is asked anew. The laws are not read again. Rarely needed:
-an ESIA is analysed again by itself when its file changes. <b>Read or analyse again</b> on the Analysis tab does the
-same for all ticked ESIAs.</td></tr>
+an ESIA is analysed again by itself when its file changes. The tick <b>Analyse the ESIA reports again</b> on the
+Analysis tab does the same for all ticked ESIAs.</td></tr>
 <tr><td><b>View requirements…</b> / <b>View commitments…</b></td><td>Opens a window with everything that was extracted
 from the highlighted document. Double-clicking a document does the same. The button is grey until something has been
 read from the document; rest the mouse on it and it says what to do. The buttons to the right under a list are all
@@ -477,28 +477,30 @@ grows with the number of pages.</p>
 <p>Under the table, warnings name documents with <a href="#scanned">scanned pages</a>: pages that will be read when
 the run starts (the estimate is exact only after that; when a model reads them, the warning says how long that takes),
 and pages that could not be read reliably and should be checked by hand.</p>
+<p>The table is worked out again whenever something changes, and by itself every half minute while the tab is open.</p>
 <h3>Buttons and options</h3>
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>Control</th><th>What it does</th></tr>
-<tr><td><b>What to run</b></td><td>One frame with what a run is to do and the button that starts it. A box for each
+<tr><td><b>What to run</b></td><td>What a run is to do. A box for each
 part, <b>Prepare the laws</b> and <b>Analyse the ESIA reports</b>, and under each the documents with a box to tick in front
 of them. These are the same ticks as on the Documents tab: a document ticked here is ticked there. An ESIA report is
 compared with prepared laws, so the box of the laws stays ticked while the ESIA reports are; untick
 <b>Analyse the ESIA reports</b> to read the laws alone, when you have the laws but not yet the ESIA, or to get the slow
 part done in advance. While a run goes on, the lists are put away and the table has the room.</td></tr>
-<tr><td><b>▶ Run analysis</b></td><td>Runs what is ticked under “What to run”: reads any ticked law that is not ready
-yet, then analyses every ticked ESIA. Work already done is skipped.</td></tr>
-<tr><td><b>■ Stop</b></td><td>Red while an analysis runs; the same button is in the green band at the top of the window, beside “Analysis running”, so that it can be reached from every tab. Stops after the model call that is in progress. Everything finished so far is kept;
+<tr><td><b>▶ Run analysis</b></td><td>At the top of the tab, with <b>Stop</b> beside it. Runs what is ticked under “What
+to run”: reads any ticked law that is not ready yet, then analyses every ticked ESIA. Work already done is skipped.</td></tr>
+<tr><td><b>■ Stop</b></td><td>Red while an analysis runs; the same button is in the green band at the top of the window, beside “Analysis running”, so that it can be reached from every tab. The run stops within a moment: what the model is working on is broken off, and is asked again by the next run. Everything finished so far is kept;
 press Run again later to continue where it stopped.</td></tr>
-<tr><td><b>Update estimate</b></td><td>Recalculates the table, for example after changing the model in Settings.</td></tr>
-<tr><td><b>Read or analyse again</b></td><td>Rarely needed. A law or an ESIA you add, or replace with a new file, is
-noticed by itself and shows as work to do in the table; nothing has to be pressed for that. The button opens two choices
-for documents that are already done, and each asks you to confirm before it starts.<br>
-<b>Read the ticked laws again…</b> reads the ticked laws once more, from the start, and stops there. It takes about as
-long as the first reading, and ESIAs analysed against those laws must then be analysed again: press Run analysis
-afterwards.<br>
-<b>Analyse the ticked ESIAs again…</b> does every step for the ticked ESIAs again and asks the model anew, instead of
-reusing earlier answers. The laws are not read again.</td></tr>
+<tr><td><b>Read the laws again</b><br><b>Analyse the ESIA reports again</b></td><td>Two ticks to the left of <b>Run
+analysis</b>. Rarely needed: a law or an ESIA you add, or replace with a new file, is noticed by itself and shows as
+work to do in the table. With a tick the next run does what is done already once more, asking the model anew instead of
+reusing earlier answers. The table shows at once what that takes, <b>Run analysis</b> asks you to confirm, and the tick
+is then taken away again.<br>
+<b>Read the laws again</b> reads the ticked laws from the start. ESIAs analysed against them must then be analysed
+again, which the same run does for those that are ticked. To read the laws only, untick <b>Analyse the ESIA
+reports</b>.<br>
+<b>Analyse the ESIA reports again</b> does every step for the ticked ESIAs again. The laws are read again only if the
+first tick is set too.</td></tr>
 </table>
 <h3>While it runs</h3>
 <p>The table follows the run. With the steps hidden, the line of the part that is running names the step it has come
@@ -956,11 +958,11 @@ marked Ready are reused; only the ESIA is read.</td></tr>
 Add PDFs…). It appears by itself as “Not read yet”, and the Analysis tab shows “1 of … laws to read”. Press Run analysis
 (with or without the ESIA reports): only the new law is read. ESIAs analysed earlier are compared with the new law the next time
 you run them, which is quick.</td></tr>
-<tr><td>I want a law read again although it is Ready</td><td>On the Analysis tab press Read or analyse again and choose
-“Read the ticked laws again…” (all ticked laws), or on the Documents tab right-click one law and choose Read again… (that law only).</td></tr>
+<tr><td>I want a law read again although it is Ready</td><td>On the Analysis tab tick Read the laws again and press Run
+analysis (all ticked laws), or on the Documents tab right-click one law and choose Read again… (that law only).</td></tr>
 <tr><td>I want an ESIA analysed again although it is Analysed</td><td>On the Documents tab right-click the ESIA and choose
-Analyse again… (that ESIA only), or on the Analysis tab press Read or analyse again and choose “Analyse the ticked
-ESIAs again…” (all ticked ESIAs). The laws are not read again.</td></tr>
+Analyse again… (that ESIA only), or on the Analysis tab tick Analyse the ESIA reports again and press Run analysis
+(all ticked ESIAs). The laws are not read again.</td></tr>
 <tr><td>A law is “Ready · no requirements found”, or the log says a document “looks like” another language</td><td>The
 document is probably not in the language chosen under Settings, <a href="#language">Language of the documents</a>.
 Choose the language the documents are in, save, and run again. If the language is right, the law may hold no duty

@@ -277,6 +277,11 @@ class Pipeline:
     def _note_model(self, did, step: str, role: str) -> None:
         note_model(self.con, did, step, role, self.s["llm"], model_for(self.s, role))
 
+    def _question(self, role: str, system: str, user: str, reuse: bool):
+        """One question, asked from a thread of its own, that Stop breaks off."""
+        with llm.breakable(self.cancel.is_set):
+            return llm.call_json(role, system, user, settings=self.s, reuse=reuse)
+
     def _run_calls(self, step: str, jobs: list[tuple], role: str, label: str = "", reuse: bool = True):
         """jobs: [(system, user, payload)] → yields (payload, data) as they finish."""
         total, n = len(jobs), 0
@@ -285,7 +290,7 @@ class Pipeline:
             return
         reuse = reuse and step not in self.fresh_steps
         with ThreadPoolExecutor(self.workers) as ex:
-            futs = {ex.submit(llm.call_json, role, sy, us, settings=self.s, reuse=reuse): p for sy, us, p in jobs}
+            futs = {ex.submit(self._question, role, sy, us, reuse): p for sy, us, p in jobs}
             try:
                 for f in as_completed(futs):
                     self._check()
@@ -380,6 +385,7 @@ class Pipeline:
                     self._lock.touch()               # a long scanned document must not look like a dead run
                 self.progress(step, done * per_page, total * per_page, title[:60])
             res = pdf_text.ensure_ocr(doc["relpath"], doc["sha"], self.cancel.is_set, self.workers, tick)
+            self._check()                            # pages broken off by Stop are not pages that could not be read
             if not res:
                 continue
             if self._lock:
@@ -1189,44 +1195,45 @@ class Pipeline:
         lock.acquire()
         self._lock = lock
         try:
-            self._scans_done = set()
-            self.read_scans(list(reg_ids), "law_scans")
-            fresh = steps_again(force, laws_only, reread_laws)
-            again_laws, again_esias = bool(fresh & set(LAW_STEPS)), bool(fresh & set(ESIA_STEPS))
-            if fresh:
-                self.fresh_steps = fresh
-                for d in (list(reg_ids) if again_laws else []) + (list(eia_ids) if again_esias else []):
-                    self.con.execute("DELETE FROM step_state WHERE doc_id=?", (d,))
-                self.con.commit()
-            # Part 1 — the laws, one at a time: each becomes "ready" as soon as it is done,
-            # so a cancelled run keeps every law it finished.
-            laws = [d for d in (self._doc(i) for i in reg_ids) if d is not None]
-            todo = [d for d in laws if self.law_status(d) != "ready"]
-            if not laws:
-                pass
-            elif not todo:
-                self.log(f"Preparing the laws — nothing to do: {wording.n_laws(len(laws), 'all')} ready.")
-            elif len(todo) == len(laws):
-                self.log(f"Preparing the laws — {wording.n_laws(len(todo))} to read.")
-            else:
-                self.log(f"Preparing the laws — {len(todo)} of {wording.n_laws(len(laws))} to read; "
-                         f"the other {len(laws) - len(todo)} are ready and are not read again.")
-            for n, d in enumerate(todo, 1):
-                self._check()
-                self._of = (n, len(todo))
-                self.step_requirements([d["id"]])
-                self.step_scope([d["id"]])
-            self._of = None
-            if not laws_only:                  # Part 2 — each ESIA against the prepared laws
-                self.log(f"Analysing the ESIAs — {wording.n_esias(len(eia_ids))} against {wording.n_laws(len(laws))}.")
-                for fn in (lambda: self.read_scans(eia_ids, "esia_scans"), lambda: self.step_commitments(eia_ids), lambda: self.step_facts(eia_ids),
-                           lambda: self.step_summary(eia_ids), lambda: self.step_applicability(reg_ids, eia_ids),
-                           lambda: self.step_gap(reg_ids, eia_ids), lambda: self.step_contents(eia_ids)):
+            with llm.breakable(self.cancel.is_set):         # also what the run itself asks, between the steps
+                self._scans_done = set()
+                self.read_scans(list(reg_ids), "law_scans")
+                fresh = steps_again(force, laws_only, reread_laws)
+                again_laws, again_esias = bool(fresh & set(LAW_STEPS)), bool(fresh & set(ESIA_STEPS))
+                if fresh:
+                    self.fresh_steps = fresh
+                    for d in (list(reg_ids) if again_laws else []) + (list(eia_ids) if again_esias else []):
+                        self.con.execute("DELETE FROM step_state WHERE doc_id=?", (d,))
+                    self.con.commit()
+                # Part 1 — the laws, one at a time: each becomes "ready" as soon as it is done,
+                # so a cancelled run keeps every law it finished.
+                laws = [d for d in (self._doc(i) for i in reg_ids) if d is not None]
+                todo = [d for d in laws if self.law_status(d) != "ready"]
+                if not laws:
+                    pass
+                elif not todo:
+                    self.log(f"Preparing the laws — nothing to do: {wording.n_laws(len(laws), 'all')} ready.")
+                elif len(todo) == len(laws):
+                    self.log(f"Preparing the laws — {wording.n_laws(len(todo))} to read.")
+                else:
+                    self.log(f"Preparing the laws — {len(todo)} of {wording.n_laws(len(laws))} to read; "
+                             f"the other {len(laws) - len(todo)} are ready and are not read again.")
+                for n, d in enumerate(todo, 1):
                     self._check()
-                    fn()
-            self.log("COMPLETED: Laws prepared — they are ready for any ESIA." if laws_only else "COMPLETED: Analysis")
-            return True
-        except Cancelled:
+                    self._of = (n, len(todo))
+                    self.step_requirements([d["id"]])
+                    self.step_scope([d["id"]])
+                self._of = None
+                if not laws_only:                  # Part 2 — each ESIA against the prepared laws
+                    self.log(f"Analysing the ESIAs — {wording.n_esias(len(eia_ids))} against {wording.n_laws(len(laws))}.")
+                    for fn in (lambda: self.read_scans(eia_ids, "esia_scans"), lambda: self.step_commitments(eia_ids), lambda: self.step_facts(eia_ids),
+                               lambda: self.step_summary(eia_ids), lambda: self.step_applicability(reg_ids, eia_ids),
+                               lambda: self.step_gap(reg_ids, eia_ids), lambda: self.step_contents(eia_ids)):
+                        self._check()
+                        fn()
+                self.log("COMPLETED: Laws prepared — they are ready for any ESIA." if laws_only else "COMPLETED: Analysis")
+                return True
+        except (Cancelled, llm.Stopped):
             self.con.rollback()
             self.log("CANCELLED: " + ("Preparing the laws" if laws_only else "Analysis")
                      + " — finished documents are kept; run again to continue.")

@@ -290,6 +290,7 @@ def shots(con):
     tabs, a = w.findChild(QTabWidget), w.analysis
     w.docs.kept.setText(wording.working_folder_line(DEMO_FOLDER))    # not the folder on the computer that made the pictures
     a._est_timer.stop()
+    a._look_again.stop()                         # nor the look every half minute, which would take its place
     laws = w.docs.trees["regulation"]
     laws.setCurrentItem(laws.topLevelItem(0))        # a law that is read is highlighted: the buttons for one document are on
     settle()

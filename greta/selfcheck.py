@@ -71,6 +71,36 @@ def run(out: Path) -> int:
         httpx.Client(timeout=5).close()                          # the connection to a model is made the same way
         return f"{n} certificates for a model reached over https"
 
+    def stopping() -> str:
+        import threading
+        import time
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import httpx
+        from . import llm
+        over = threading.Event()
+
+        class Silent(BaseHTTPRequestHandler):                    # a model server that does not answer
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                over.wait(30)
+
+            def log_message(self, *a):
+                pass
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Silent)   # on this computer, and heard by nobody else
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        began = time.monotonic()
+        try:
+            with llm.breakable(lambda: time.monotonic() - began > 0.5), httpx.Client(timeout=20) as client:
+                llm._send(client, f"http://127.0.0.1:{server.server_address[1]}/", {}, {})
+        except llm.Stopped:
+            return f"a question to a model is broken off ({time.monotonic() - began:.1f} s, Stop after 0.5 s)"
+        finally:
+            over.set()
+            server.shutdown()
+            server.server_close()
+        raise RuntimeError("the question was not broken off")
+
     def guide() -> str:
         text = (config.HELP_DIR / "guide.html").read_text(encoding="utf-8")
         pictures = set(re.findall(r'(?:src|href)="(img/[^"#]+)"', text))
@@ -172,7 +202,7 @@ def run(out: Path) -> int:
         return f"NOTICE.txt, {texts} files of licences, and {archive.name} with {len(inside)} files; About leads there"
 
     print(f"GRETA {__version__} · {'built app' if config.BUILT else 'started from the code'} · Python {sys.version.split()[0]}", flush=True)
-    for name, fn in (("working folder", folders), ("PDF", pdf), ("Word", word), ("https", https), ("guide", guide),
+    for name, fn in (("working folder", folders), ("PDF", pdf), ("Word", word), ("https", https), ("stop", stopping), ("guide", guide),
                      ("demonstration documents", demonstration), ("window", window), ("licences", licences),
                      ("report", report_), ("scanned pages", reader)):
         check(name, fn)

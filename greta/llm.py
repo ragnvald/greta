@@ -5,7 +5,9 @@ The user configures provider / URL / key / models on the Settings page.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 import re
@@ -27,6 +29,66 @@ class LLMError(Exception):
     def __init__(self, message: str, kind: str = "", raw: str = ""):
         super().__init__(message)
         self.kind, self.raw = kind, raw or message
+
+
+class Stopped(Exception):
+    """Stop was pressed: a question to the model was broken off, or not asked."""
+
+
+LOOK = 0.2                         # how often, in seconds, Stop is looked for while a model is working
+_asking = threading.local()        # `.stopped`: says whether Stop has been pressed, for the questions of this thread
+
+
+@contextlib.contextmanager
+def breakable(stopped):
+    """The questions this thread asks inside are broken off as soon as `stopped()` says so, and
+    `Stopped` is raised. The connection is closed with that, which is also what makes a model server
+    leave off working on the answer."""
+    before = getattr(_asking, "stopped", None)
+    _asking.stopped = stopped
+    try:
+        yield
+    finally:
+        _asking.stopped = before
+
+
+def _pause(seconds: float) -> None:
+    """Wait before asking again, but not past a press on Stop."""
+    stopped = getattr(_asking, "stopped", None)
+    if stopped is None:
+        time.sleep(seconds)
+        return
+    until = time.monotonic() + seconds
+    while not stopped():
+        left = until - time.monotonic()
+        if left <= 0:
+            return
+        time.sleep(min(LOOK, left))
+    raise Stopped()
+
+
+def _send(client: httpx.Client, url: str, headers: dict, body: dict):
+    """One request. Inside `breakable` it is sent in a way that can be broken off while the answer
+    is awaited, which a plain request cannot be."""
+    stopped = getattr(_asking, "stopped", None)
+    if stopped is None:
+        return client.post(url, headers=headers, json=body)
+    if stopped():
+        raise Stopped()
+    return asyncio.run(_send_until(client.timeout, url, headers, body, stopped))
+
+
+async def _send_until(timeout, url: str, headers: dict, body: dict, stopped):
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        asked = asyncio.ensure_future(client.post(url, headers=headers, json=body))
+        while not asked.done():
+            if stopped():
+                asked.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await asked
+                raise Stopped()
+            await asyncio.wait([asked], timeout=LOOK)
+        return asked.result()
 
 
 # What a model server says when it cannot use the model at all. Ollama and llama.cpp end the
@@ -162,7 +224,7 @@ def _post(client: httpx.Client, url: str, headers: dict, body: dict) -> dict:
     for i in range(len(RETRY_WAITS) + 1):
         last = i == len(RETRY_WAITS)
         try:
-            r = client.post(url, headers=headers, json=body)
+            r = _send(client, url, headers, body)
         except httpx.TimeoutException as e:
             timeouts += 1
             if timeouts > 1 or last:           # one second chance, not four ten-minute waits
@@ -172,7 +234,7 @@ def _post(client: httpx.Client, url: str, headers: dict, body: dict) -> dict:
         except httpx.TransportError as e:
             if last:
                 raise LLMError(f"Cannot reach the model server at {url} ({type(e).__name__}).") from e
-            time.sleep(RETRY_WAITS[i])
+            _pause(RETRY_WAITS[i])
             continue
         fault = explain(r.status_code, r.text, str(body.get("model") or "")) if r.status_code >= 400 else None
         if fault is not None and fault.kind:   # a model that cannot be started is not started by asking again
@@ -182,7 +244,7 @@ def _post(client: httpx.Client, url: str, headers: dict, body: dict) -> dict:
                 wait = min(60.0, float(r.headers.get("retry-after", "")))
             except ValueError:
                 wait = RETRY_WAITS[i]
-            time.sleep(wait)
+            _pause(wait)
             continue
         if fault is not None:
             raise fault

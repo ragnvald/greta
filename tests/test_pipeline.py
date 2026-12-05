@@ -7,6 +7,8 @@ import pytest
 
 from greta import config, contents, db, extract, gap, instructions, lawtext, llm, pdf_text, pipeline, report, wording
 
+REAL_CALL_JSON = llm.call_json               # as it is before any test puts a stand-in in its place
+
 FILLER = ("This part describes the background of the instrument and the institutions it concerns. "
           "It has no operative content and is included for completeness of the text only. ") * 3
 LAW_A = ["PART I\n1. Permits\nA developer shall obtain an environmental permit before construction starts. "
@@ -1560,6 +1562,88 @@ def test_a_report_of_the_front_page_and_the_method_keeps_what_the_reader_must_kn
     # with the result in the report, the method does not say it a second time
     d, pages, _upright, _heads = _written(con, tmp, monkeypatch)
     assert report.moved_to_method(d) == [] and " ".join(pages).count("Indicative coverage is") == 1
+
+
+class _SlowModel:
+    """A model server on this computer that takes its time, and notes when the one who asked has gone."""
+
+    def __init__(self):
+        import select
+        import socket
+        import threading
+        import time
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        self.asked, self.left, self.over = [], [], threading.Event()
+        me = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                me.asked.append(self.path)
+                until = time.monotonic() + 30
+                while time.monotonic() < until and not me.over.is_set():
+                    if select.select([self.connection], [], [], 0.05)[0] and not self.connection.recv(1, socket.MSG_PEEK):
+                        me.left.append(self.path)
+                        return
+
+            def log_message(self, *a):
+                pass
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def settings(self):
+        s = copy.deepcopy(SETTINGS)
+        s["llm"].update(provider="ollama", base_url=f"http://127.0.0.1:{self.server.server_address[1]}", parallel_calls=3,
+                        timeout_s=600)
+        s["llm"]["models"] = {"extract": "slow", "reason": "slow", "ocr": "", "embed": ""}
+        return s
+
+    def close(self):
+        self.over.set()
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def test_stop_does_not_wait_for_the_model_to_answer(env, monkeypatch):
+    import threading
+    import time
+    con, _fake, tmp = env
+    monkeypatch.setattr(llm, "call_json", REAL_CALL_JSON)        # the real way of asking a model, not the stand-in
+    monkeypatch.setattr(llm, "STATS_PATH", tmp / "stats.json")
+    monkeypatch.setattr(llm, "_cache_path", lambda key: tmp / f"answer-{key}.json")
+    model = _SlowModel()
+    try:
+        log = []
+        p = pipeline.Pipeline(con, model.settings(), on_log=log.append)
+        threading.Timer(1.0, p.cancel.set).start()
+        began = time.monotonic()
+        assert p.run([1, 2], [3]) is False                        # a run that was stopped, not one that went wrong
+        assert time.monotonic() - began < 6                       # and not after the model's half a minute
+        assert any(line.startswith("CANCELLED: ") for line in log)
+        asked = len(model.asked)
+        for _ in range(100):
+            if len(model.left) == asked:
+                break
+            time.sleep(0.05)
+        assert 0 < asked == len(model.left)                       # the server learns that nobody waits for any of it
+        time.sleep(0.5)
+        assert len(model.asked) == asked and not list(tmp.glob("answer-*"))     # nothing more is asked, nothing kept
+    finally:
+        model.close()
+
+
+def test_stop_does_not_sit_out_the_wait_before_a_new_try(monkeypatch):
+    import time
+    waited = []
+    monkeypatch.setattr(llm, "RETRY_WAITS", (30,))
+    began = time.monotonic()
+    with llm.breakable(lambda: time.monotonic() - began > 0.4), pytest.raises(llm.Stopped):
+        llm._pause(30)
+    assert time.monotonic() - began < 3
+    monkeypatch.setattr(llm.time, "sleep", waited.append)
+    llm._pause(7)                                               # outside a run nothing is different
+    assert waited == [7]
 
 
 def test_the_estimate_holds_with_several_reports_to_be_analysed(env, monkeypatch):

@@ -595,8 +595,12 @@ def test_ranking_bridges_the_vocabulary_of_law_and_report():
 
 def test_wording_for_doing_it_again_and_folder_changes():
     from greta import wording as w
-    # doing it again is a button with two choices, and each asks first (no box to tick, no note under the table)
-    assert not hasattr(w, "again_notes") and w.AGAIN_BUTTON and "again" in w.LAWS_AGAIN and "again" in w.ESIAS_AGAIN
+    # doing it again is a tick beside "Run analysis" for each of the two parts, and the run asks first
+    assert not hasattr(w, "again_notes") and set(w.REDO) == {"regulation", "eia"} and all("again" in t for t in w.REDO.values())
+    both = w.reanalyse_ticked_question(2, 6, laws_again=True, others=1)
+    assert "laws are read again first" in both and "1 ESIA report that is not ticked" in both and "not read again" not in both
+    assert "those ticked are analysed in this run" in w.reread_question(1, 2, now=True)
+    assert "“Prepare the laws”" in w.redo_part_off("regulation")
     many, one = w.reanalyse_ticked_question(3, 6), w.reanalyse_ticked_question(1, 1)
     assert many.startswith("Analyse 3 ESIA reports again from the start?") and "They are compared with the 6 laws ticked" in many
     assert one.startswith("Analyse 1 ESIA report again") and "It is compared with the 1 law ticked" in one
@@ -610,7 +614,7 @@ def test_wording_for_doing_it_again_and_folder_changes():
     assert "the 1 law ticked" in w.reanalyse_question(1) and w.ANALYSE_AGAIN.endswith("…")
     assert w.folders_note(1, 0, 0, 0) == "The lists were updated: 1 added."
     assert w.folders_note(2, 1, 1, 0) == "The lists were updated: 2 added, 1 replaced, 1 renamed." and w.folders_note(0, 0, 0, 0) == ""
-    for text in (w.AGAIN_HINT, w.LAWS_AGAIN_TIP, w.ESIAS_AGAIN_TIP, w.PDF_EACH_TIP, w.FOLDERS_BUSY, w.FOLDERS_GONE, many, q):
+    for text in (w.LAWS_AGAIN_TIP, w.ESIAS_AGAIN_TIP, w.PDF_EACH_TIP, w.FOLDERS_BUSY, w.FOLDERS_GONE, many, q, both):
         assert not any(bad in text.lower() for bad in ("cache", "pipeline", "chunk", "llm", "token"))
 
 
