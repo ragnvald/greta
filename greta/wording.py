@@ -173,8 +173,8 @@ def step_done(step: str, done: int, of: int, found: dict | None = None) -> tuple
     if step == "contents":
         if f.get("counted"):
             parts = [counts_of(f)]
-        tip = [f"What a model that reads pictures counted on the pages of the ESIA reports"
-               f"{f' ({_counted(f[chr(99) + "ounted"], "page")} so far)' if False else ''}. It takes no part in the analysis."]
+        tip = ["What a model that reads pictures counted on the pages of the ESIA reports. It takes no part in the "
+               "analysis."]
     elif step == "requirements" and f.get("n"):
         parts = [_counted(f["n"], "requirement")]
         tip = ["Everything the ticked laws require of somebody, each with its place in the law."]
@@ -516,6 +516,11 @@ def count_blind(model: str) -> str:
 
 def count_failed(model: str, error: str) -> str:
     return f"Tables, maps and pictures were not counted: the model {model} could not be asked about a picture. {error}"
+
+
+def count_stopped(title: str, model: str, error: str) -> str:
+    return (f"The count of tables, maps and pictures stopped at {title}: the model {model} could not be asked about a "
+            f"page. {error} The analysis is complete. The pages counted so far are kept; run again for the rest.")
 
 
 def count_log(title: str, t: dict, failed: int) -> str:

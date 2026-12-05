@@ -1431,6 +1431,26 @@ def test_a_model_that_cannot_count_costs_the_counts_and_nothing_else(env, monkey
     assert p.run([1, 2], [3]) and len(asked) == 4
 
 
+def test_a_count_that_breaks_off_leaves_the_run_complete(env, monkeypatch):
+    con, _fake, tmp = env
+    monkeypatch.setattr(pdf_text, "text_dir", lambda create=False: tmp)
+    monkeypatch.setitem(PAGES, "shaE", ESIA + ["A second page of the report."])
+
+    def drops_out(png):
+        if png.endswith(b"2"):
+            raise llm.LLMError("Cannot reach the model server.")
+        return {"main": "text", "tables": 0, "maps": 0, "photos": 0, "figures": 0}
+    _a_page_counter(monkeypatch, answers=drops_out)
+    log = []
+    # the run is a completed one, so its reports are written; what was counted is kept
+    assert pipeline.Pipeline(con, _counting(), on_log=log.append).run([1, 2], [3])
+    assert scalar(con, "SELECT COUNT(*) FROM gaps") == 3 and log[-1] == "COMPLETED: Analysis"
+    assert any(line.startswith("WARNING: ") and "stopped at ESIA E" in line for line in log)
+    assert report.collect(con, 3, SETTINGS)["contents"]["counted"] == 1
+    row = {s.step: s for s in pipeline.estimate(con, [1, 2], [3], _counting()).steps}["contents"]
+    assert (row.calls, row.done) == (1, 0)
+
+
 def test_an_answer_about_a_page_is_checked():
     good = {"main": "Map", "tables": "1", "maps": 2, "photos": 0, "figures": 0}
     assert contents.parse(good) == {"main": "map", "tables": 1, "maps": 2, "photos": 0, "figures": 0}

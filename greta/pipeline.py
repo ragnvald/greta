@@ -398,7 +398,8 @@ class Pipeline:
 
     def step_contents(self, eia_ids) -> None:
         """Count what is on every page of each ESIA report, where that has been asked for. A model
-        that does not see pictures costs the counts and nothing else: the analysis is done."""
+        that does not see pictures, or stops answering, costs the counts and nothing else: the
+        analysis is done, and the run goes on to its end, where the reports are written."""
         if not self.s.get("report", {}).get("count_contents"):
             return
         model, can = model_for(self.s, "extract"), None
@@ -421,7 +422,11 @@ class Pipeline:
                 if self._lock:
                     self._lock.touch()
                 self.progress(COUNT_STEP, done, total, title[:60])
-            res = contents.count(doc["relpath"], doc["sha"], self.s, self.cancel.is_set, self.workers, tick)
+            try:
+                res = contents.count(doc["relpath"], doc["sha"], self.s, self.cancel.is_set, self.workers, tick)
+            except llm.LLMError as e:
+                self.log("WARNING: " + wording.count_stopped(doc["title"], model, str(e)))
+                return
             self._check()
             _model, pages = contents.kept(doc["sha"], self.s)
             self.log(wording.count_log(doc["title"], contents.totals(pages), res["failed"]))
