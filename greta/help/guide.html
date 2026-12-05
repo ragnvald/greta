@@ -46,6 +46,7 @@ the laws, the “Riverbend Solar Farm”, the companies and the findings are inv
 <a href="#conversation">6. Conversation — ask the assessments (a trial)</a><br>
 <a href="#instructions">7. Instructions — what the model is told</a><br>
 <a href="#report">8. The PDF report, page by page</a><br>
+&nbsp;&nbsp;&nbsp;&nbsp;<a href="#setup">The Reporting setup tab: the parts of a report and their order</a><br>
 <a href="#reading">9. How to read the findings</a><br>
 <a href="#limits">10. Limits you should know about</a><br>
 <a href="#problems">11. If something goes wrong</a><br>
@@ -54,7 +55,8 @@ the laws, the “Riverbend Solar Farm”, the companies and the findings are inv
 <a name="what"></a>
 <h2>1. What GRETA does</h2>
 <p>You give GRETA two kinds of PDF documents: <b>regulations</b> (acts, regulations, guidelines) and one or more
-<b>ESIA reports</b>. GRETA then works in nine steps, in two parts, and writes a report:</p>
+<b>ESIA reports</b>. GRETA then works in nine steps, in two parts, and writes a report. A tenth step, which counts what
+is on the pages, is done only when you ask for it:</p>
 <table class="grid" cellspacing="0" cellpadding="6">
 <tr><th>Step</th><th>What happens</th></tr>
 <tr><th colspan="2">Preparing the laws — once per law</th></tr>
@@ -66,7 +68,7 @@ the laws, the “Riverbend Solar Farm”, the companies and the findings are inv
 <tr><td>5. Commitments</td><td>Reads the ESIA and extracts what the proponent promises to do, and what the report says is already in place (a permit held, a connection to the public sewer, a consultation that took place).</td></tr>
 <tr><td>6. Project facts</td><td>Finds the project name, proponent, consultant, location, area, dates and coordinates, and describes what the project does and uses: water supply, wastewater, land, nearby rivers and protected areas, fuel and chemicals, approvals already held.</td></tr>
 <tr><td>7. Summary</td><td>Writes a short description of the project.</td></tr>
-<tr><td>8. Applicability filter</td><td>Decides, from those project characteristics, which requirements this project triggers (a hotel on public water does not trigger the rules on water licences). What it sets aside is looked at once more against the report's own words: where the report shows that the project has what the requirement is about, it is compared after all, apart from the others.</td></tr>
+<tr><td>8. Applicability filter</td><td>Decides, from those project characteristics, which requirements this project triggers (a hotel on public water does not trigger the rules on water licences). What it sets aside is looked at once more against the report's own words: where the report shows that the project has what the requirement is about, it is no longer set aside, but left undetermined and treated as step 9 says of those.</td></tr>
 <tr><td>9. Gap analysis</td><td>Each requirement that applies is checked and marked <b>covered</b>, <b>partial</b> or <b>missing</b>. So is one for
 which it could not be decided whether it applies, unless you have switched that off on the <a href="#setup">Reporting
 setup</a> tab; its finding is kept apart and counted in no figure. A duty to do something is compared with the most relevant commitments and statements. A requirement about what the report must <b>contain</b> (that something is described, mapped or assessed) is <a href="#content">looked up in the report's own text</a>.</td></tr>
@@ -815,9 +817,11 @@ screening relied on: what the report says about water supply, wastewater, land, 
 substances, approvals held and consultations. Check these first — if one is wrong, requirements may have been set aside, or
 kept, wrongly. Then whole laws, and single requirements, that the project does not trigger, each with the reason.
 A wrong exclusion is itself a gap.</td></tr>
-<tr><td>6. Applicability undetermined</td><td>Requirements where the project description did not allow a decision.
+<tr><td>6. Applicability undetermined</td><td>Requirements where the project description did not allow a decision, or
+that the screening set aside and the report's own words speak against that.
 Each is compared with the report all the same, apart from the others, and shown here with its status, the evidence and
-the reason it is undetermined. These findings are <b>in none of the figures</b>: one that is missing or partial is a gap
+the reason it is undetermined. With that comparison switched off on the <a href="#setup">Reporting setup</a> tab they
+are listed with the reason only. These findings are <b>in none of the figures</b>: one that is missing or partial is a gap
 only if you find that the requirement applies. On the Results tab they come last, marked “uncertain whether it
 applies”, and can be shown by themselves.</td></tr>
 <tr><td>7. Method and limitations</td><td>How the numbers were arrived at, the laws used, the language models that did the work, with a paragraph on each (for work done with an earlier version of GRETA, which did not note them, those chosen when the report is written), and a disclaimer.
@@ -851,7 +855,8 @@ the requirement aside and the report's own words speak against that. The screeni
 can take a project that breaks a rule for one the rule does not concern; the second look catches some of these, not
 all, so check section 5 of the report too. The requirement was
 compared all the same, and its finding is in none of the figures. Decide first whether it applies; only then is
-“missing” or “partial” a gap.</p>
+“missing” or “partial” a gap. (With the comparison of these switched off, such a requirement is listed in section 6 of
+the report without a finding.)</p>
 <p><b>A requirement about what the report must contain</b> reads a little differently. <b>Covered</b> means that a
 passage of the report deals with the matter, not that it is dealt with well enough: read the quoted passage, which can
 fail to show the matter. The model is asked a second time about each such quote, and a finding marked
