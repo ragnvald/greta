@@ -1564,9 +1564,9 @@ def estimate(con, reg_ids: list[int], eia_ids: list[int], settings: dict | None 
             S["summary"].chars += 4000
         if redo_esias or not app_done:
             n = 1 + math.ceil(n_reqs / gap.APPLIC_BATCH)
-            again = math.ceil(n_reqs * ASIDE_SHARE)       # one each for those the screen sets aside
-            S["applicability"].calls += n + again
-            S["applicability"].chars += n * 5000 + again * 9000
+            second = math.ceil(n_reqs * ASIDE_SHARE)      # one each for those the screen sets aside
+            S["applicability"].calls += n + second
+            S["applicability"].chars += n * 5000 + second * 9000
             S["applicability"].approx = True
         est.esias_todo += 1
         uncounted = bool(counting and contents.waiting(doc["relpath"], doc["sha"], settings)[1])

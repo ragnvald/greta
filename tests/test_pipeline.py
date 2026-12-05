@@ -1560,3 +1560,18 @@ def test_a_report_of_the_front_page_and_the_method_keeps_what_the_reader_must_kn
     # with the result in the report, the method does not say it a second time
     d, pages, _upright, _heads = _written(con, tmp, monkeypatch)
     assert report.moved_to_method(d) == [] and " ".join(pages).count("Indicative coverage is") == 1
+
+
+def test_the_estimate_holds_with_several_reports_to_be_analysed(env, monkeypatch):
+    con, _fake, _tmp = env
+    con.execute("INSERT INTO documents(id, kind, relpath, sha, title) VALUES(4, 'eia', 'shaF.pdf', 'shaF', 'ESIA F')")
+    con.commit()
+    monkeypatch.setitem(PAGES, "shaF", ESIA)
+    est = pipeline.estimate(con, [1, 2], [3, 4], SETTINGS)                  # two reports nothing is done for
+    steps = {s.step: s for s in est.steps}
+    assert est.esias_todo == 2 and steps["commitments"].calls >= 2 and steps["facts"].calls == 4
+    assert run(con, eias=(3, 4))[0] and pipeline.estimate(con, [1, 2], [3, 4], SETTINGS).esias_todo == 0
+    # asked what doing it again takes, before it is done (the ticks beside "Run analysis")
+    for chosen in ((True, False, False), (False, False, True), (True, False, True)):
+        est = pipeline.estimate(con, [1, 2], [3, 4], SETTINGS, again=pipeline.steps_again(*chosen))
+        assert est.esias_todo == 2 and est.seconds > 0, chosen
